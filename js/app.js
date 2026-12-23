@@ -451,7 +451,8 @@ function boot() {
     if (all.length < 2) toast(tr('Познач інструменти зірочкою в меню малювання'));
     return { items: all.map(t => ({ id: t, label: TOOLS[t].name, icon: t })), i: all.indexOf(view.quick) };
   }, t => { D.stop(); setQuick(t); D.start(t); });
-  swipePick(bar.sym, () => {
+  // активи списку гортає тикер, а коли його замінили обрані таймфрейми — іконка списку
+  for (const el of [bar.sym, bar.list]) swipePick(el, () => {
     const id = C.cur.id ?? view.id, ids = L.current().items, all = ids.includes(id) ? ids : [id, ...ids];
     return { items: all.map(x => { const s = info(x); return { id: x, label: s.ticker, sub: s.exName }; }), i: all.indexOf(id) };
   }, openSymbol);
