@@ -1,9 +1,10 @@
 // Списки спостереження та пошук символів.
 import { load, save } from './store.js';
+import { tr } from './i18n.js';
 import { info, validId, subQuote, fetchQuote, loadSymbols, searchSymbols, EX } from './data.js';
 import { h, btn, icon, sheet, ask, confirmSheet, toast } from './ui.js';
 
-const DEF = [{ id: 'l1', name: 'Мій список', items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
+const DEF = [{ id: 'l1', name: tr('Мій список'), items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
 let lists, curId, root, open, editing = false, live = false;
 const quotes = load('quotes', {}); // останні ціни — щоб список не був порожній до першого тіку
 const subs = new Map(), rowsById = new Map();
@@ -96,10 +97,10 @@ export function render() {
     editing ? h('b.ttl', {}, l.name) : h('button.ttl', { type: 'button', onclick: pickList }, h('b', {}, l.name), icon('down')),
     h('span.sp'),
     editing
-      ? h('button.txt', { type: 'button', onclick: () => { editing = false; render(); } }, 'Готово')
-      : [btn('plus', 'Додати символ', () => search('add')), l.items.length ? btn('pencil', 'Редагувати список', () => { editing = true; render(); }) : null]);
+      ? h('button.txt', { type: 'button', onclick: () => { editing = false; render(); } }, tr('Готово'))
+      : [btn('plus', tr('Додати символ'), () => search('add')), l.items.length ? btn('pencil', tr('Редагувати список'), () => { editing = true; render(); }) : null]);
   const ul = h('ul.wl' + (editing ? '.edit' : ''), {}, l.items.map(row));
-  const empty = !l.items.length && h('div.empty', {}, h('p', {}, 'У списку ще нічого немає.'), h('button.main', { type: 'button', onclick: () => search('add') }, 'Додати символ'));
+  const empty = !l.items.length && h('div.empty', {}, h('p', {}, tr('У списку ще нічого немає.')), h('button.main', { type: 'button', onclick: () => search('add') }, tr('Додати символ')));
   root.replaceChildren(head, h('div.scroll', {}, ul, empty));
   l.items.forEach(paintRow);
   mark(active);
@@ -116,9 +117,9 @@ function row(id) {
   const s = info(id), price = h('div.price', {}, '—'), chg = h('div.chg');
   const body = h('div.rb', { role: 'button', tabindex: '0' }, badge(id),
     h('div.nm', {}, h('b', {}, s.ticker), h('small', {}, `${s.exName} · ${s.kind}`)), h('div.pr', {}, price, chg));
-  const del = () => { const l = cur(), i = l.items.indexOf(id); put(id, l.id, false); toast(`${s.ticker} прибрано`, 'Повернути', () => { l.items.splice(i, 0, id); store(); render(); }); };
+  const del = () => { const l = cur(), i = l.items.indexOf(id); put(id, l.id, false); toast(tr('{0} прибрано', s.ticker), tr('Повернути'), () => { l.items.splice(i, 0, id); store(); render(); }); };
   const el = h('li', {},
-    editing ? h('button.ib', { type: 'button', 'aria-label': `Прибрати ${s.ticker}`, onclick: del }, icon('minus')) : h('button.del', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: del }, icon('trash')),
+    editing ? h('button.ib', { type: 'button', 'aria-label': tr('Прибрати {0}', s.ticker), onclick: del }, icon('minus')) : h('button.del', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: del }, icon('trash')),
     body, editing && h('span.drag', { 'aria-hidden': 'true' }, icon('drag')));
   rowsById.set(id, { el, price, chg });
   if (editing) { dragSort(el, id); return el; }
@@ -178,7 +179,7 @@ function dragSort(el, id) {
 // ----------------------------------------------------------- вибір списку
 
 async function newList() {
-  const name = await ask('Новий список', '', 'Створити');
+  const name = await ask(tr('Новий список'), '', tr('Створити'));
   if (!name) return null;
   const l = { id: 'l' + Date.now().toString(36), name, items: [] };
   lists.push(l); curId = l.id; store(); render();
@@ -186,45 +187,45 @@ async function newList() {
 }
 function pickList() {
   const box = h('div');
-  const s = sheet('Списки', box);
+  const s = sheet(tr('Списки'), box);
   const paint = () => box.replaceChildren(
     ...lists.map(l => h('div.row.li' + (l === cur() ? '.on' : ''), {},
       h('button.grow', { type: 'button', onclick: () => { curId = l.id; store(); s.shut(); render(); } }, h('span', {}, l.name), h('small', {}, String(l.items.length))),
-      btn('pencil', `Перейменувати «${l.name}»`, async () => { const n = await ask('Назва списку', l.name); if (n) { l.name = n; store(); paint(); render(); } }),
-      lists.length > 1 && btn('trash', `Видалити «${l.name}»`, async () => {
-        if (l.items.length && !await confirmSheet(`Видалити «${l.name}»?`, 'Видалити')) return;
+      btn('pencil', tr('Перейменувати «{0}»', l.name), async () => { const n = await ask(tr('Назва списку'), l.name); if (n) { l.name = n; store(); paint(); render(); } }),
+      lists.length > 1 && btn('trash', tr('Видалити «{0}»', l.name), async () => {
+        if (l.items.length && !await confirmSheet(tr('Видалити «{0}»?', l.name), tr('Видалити'))) return;
         lists = lists.filter(x => x !== l); store(); paint(); render();
       }))),
-    h('button.row.add', { type: 'button', onclick: async () => { if (await newList()) s.shut(); } }, icon('plus'), h('span', {}, 'Створити список')));
+    h('button.row.add', { type: 'button', onclick: async () => { if (await newList()) s.shut(); } }, icon('plus'), h('span', {}, tr('Створити список'))));
   paint();
 }
 
 /** Додати відкритий символ у будь-який зі списків. */
 export function addTo(id) {
-  const box = h('div'), s = sheet(`${info(id).ticker} у списках`, box);
+  const box = h('div'), s = sheet(tr('{0} у списках', info(id).ticker), box);
   const paint = () => box.replaceChildren(
     ...listsWith(id).map(l => h('button.row', { type: 'button', 'aria-pressed': String(l.on), onclick: () => { put(id, l.id, !l.on); paint(); } }, h('span', {}, l.name), h('span.sp'), l.on && icon('check'))),
-    h('button.row.add', { type: 'button', onclick: async () => { const l = await newList(); if (l) { put(id, l.id); s.shut(); } } }, icon('plus'), h('span', {}, 'Створити список')));
+    h('button.row.add', { type: 'button', onclick: async () => { const l = await newList(); if (l) { put(id, l.id); s.shut(); } } }, icon('plus'), h('span', {}, tr('Створити список'))));
   paint();
 }
 
 // ------------------------------------------------------------------ пошук
 
-const CHIPS = [['Усі', null], ['Binance ф’ючерси', ['bf']], ['Binance спот', ['bn']], ['Bybit', ['by', 'bs']], ['OKX', ['ok', 'os']]];
+const CHIPS = [[tr('Усі'), null], [tr('Binance ф’ючерси'), ['bf']], [tr('Binance спот'), ['bn']], ['Bybit', ['by', 'bs']], ['OKX', ['ok', 'os']]];
 
 /** mode: 'open' — торкання відкриває графік; 'add' — додає у список. */
 export function search(mode) {
   let list = [], ex = null, busy = true, timer;
-  const inp = h('input', { type: 'search', placeholder: 'Пошук', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'search', 'aria-label': 'Пошук символу' });
+  const inp = h('input', { type: 'search', placeholder: tr('Пошук'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'search', 'aria-label': tr('Пошук символу') });
   const chips = h('div.chips'), res = h('ul.wl.find');
-  const s = sheet(mode === 'add' ? 'Додати символ' : 'Пошук символу', [h('div.sbox', {}, icon('search'), inp), chips, res], { full: true });
+  const s = sheet(mode === 'add' ? tr('Додати символ') : tr('Пошук символу'), [h('div.sbox', {}, icon('search'), inp), chips, res], { full: true });
   const paintChips = () => chips.replaceChildren(...CHIPS.map(([t, f]) => h('button' + (f === ex ? '.on' : ''), { type: 'button', 'aria-pressed': String(f === ex), onclick: () => { ex = f; paintChips(); paint(); } }, t)));
   const paint = () => {
     const found = searchSymbols(list, inp.value, ex);
-    if (!found.length) return res.replaceChildren(h('li.note', {}, busy ? 'Завантажую символи…' : list.length ? 'Нічого не знайдено' : 'Біржі не відповідають. Перевір мережу й відкрий пошук ще раз.'));
+    if (!found.length) return res.replaceChildren(h('li.note', {}, busy ? tr('Завантажую символи…') : list.length ? tr('Нічого не знайдено') : tr('Біржі не відповідають. Перевір мережу й відкрий пошук ще раз.')));
     res.replaceChildren(...found.map(({ id }) => {
       const i = info(id), mk = () => icon(has(id) ? 'check' : 'plus');
-      const b = h('button.ib' + (has(id) ? '.on' : ''), { type: 'button', 'aria-label': `${i.ticker} у список` }, mk());
+      const b = h('button.ib' + (has(id) ? '.on' : ''), { type: 'button', 'aria-label': tr('{0} у список', i.ticker) }, mk());
       const flip = () => { put(id, undefined, !has(id)); b.classList.toggle('on', has(id)); b.replaceChildren(mk()); };
       b.addEventListener('click', e => { e.stopPropagation(); flip(); });
       const go = () => { if (mode === 'add') flip(); else { s.shut(); open(id); } };

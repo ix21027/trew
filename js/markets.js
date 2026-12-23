@@ -1,9 +1,11 @@
 // Години відкриття ринків: за місцевим часом біржі, тож літній час враховано; вихідні й свята пропускаються.
+import { tr } from './i18n.js';
+
 const DAY = 864e5;
 export const MARKETS = [
-  { id: 'Asia/Tokyo', name: 'Токіо', h: 9, m: 0, off: tokyo },
-  { id: 'Europe/London', name: 'Лондон', h: 8, m: 0, off: london },
-  { id: 'America/New_York', name: 'Нью-Йорк', h: 9, m: 30, off: newYork },
+  { id: 'Asia/Tokyo', name: tr('Токіо'), h: 9, m: 0, off: tokyo },
+  { id: 'Europe/London', name: tr('Лондон'), h: 8, m: 0, off: london },
+  { id: 'America/New_York', name: tr('Нью-Йорк'), h: 9, m: 30, off: newYork },
 ];
 
 const D = (y, m, d) => Date.UTC(y, m - 1, d);

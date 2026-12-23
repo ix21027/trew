@@ -1,4 +1,6 @@
 // Дрібні будівельні блоки інтерфейсу.
+import { tr } from './i18n.js';
+
 const I = {
   list: '<path d="M5 7h18M5 14h18M5 21h12"/>',
   chart: '<path d="M8 5v4M8 17v6M20 4v5M20 17v4"/><rect x="5.5" y="9" width="5" height="8" rx=".5"/><rect x="17.5" y="9" width="5" height="8" rx=".5"/>',
@@ -70,7 +72,7 @@ export const btn = (ic, label, onclick, cls = '') => h('button.ib' + cls, { type
 export function sheet(title, body, { full = false, onClose, tools } = {}) {
   const d = h('dialog.sheet' + (full ? '.full' : ''));
   const close = () => { if (d.open) d.close(); };
-  const head = h('header', {}, h('i.grip'), h('b', {}, title), h('span.sp'), tools, btn('close', 'Закрити', close));
+  const head = h('header', {}, h('i.grip'), h('b', {}, title), h('span.sp'), tools, btn('close', tr('Закрити'), close));
   d.append(head, h('div.sb', {}, body));
   // закриваємо лише дотиком, який почався на затемненні: інакше шторку гасить той самий дотик, що її відкрив
   let armed = false;
@@ -134,7 +136,7 @@ export function swipePick(el, get, onpick) {
 }
 
 /** Рядок тексту від людини; null — скасовано. */
-export function ask(title, value = '', ok = 'Готово') {
+export function ask(title, value = '', ok = tr('Готово')) {
   return new Promise(res => {
     let out = null;
     const inp = h('input', { type: 'text', maxlength: '80', enterkeyhint: 'done', 'aria-label': title });

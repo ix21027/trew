@@ -1,4 +1,6 @@
 // Геометрія інструментів: з точок (px) робить фігури для графіка.
+import { tr } from './i18n.js';
+
 const K = window.klinecharts;
 export const COARSE = matchMedia('(pointer:coarse)').matches;
 const TOL = COARSE ? 12 : 5;
@@ -112,14 +114,14 @@ const one = f => (c, m, e) => { const l = f(c, m, e); return [line(l, m.s), hit(
 const two = f => (c, m, e) => (c.length < 2 ? [] : one(f)(c, m, e));
 
 export const TOOLS = {
-  trend: { n: 2, name: 'Лінія тренду', g: 'Лінії', fig: two(c => [c[0], c[1]]) },
-  ray: { n: 2, name: 'Промінь', g: 'Лінії', fig: two(c => [c[0], beyond(c[0], c[1])]) },
-  ext: { n: 2, name: 'Пряма', g: 'Лінії', fig: two(c => [beyond(c[1], c[0]), beyond(c[0], c[1])]) },
-  hline: { n: 1, name: 'Горизонтальна лінія', g: 'Лінії', only: 'v', fig: one((c, m, e) => [{ x: 0, y: c[0].y }, { x: e.w, y: c[0].y }]) },
-  hray: { n: 1, name: 'Горизонтальний промінь', g: 'Лінії', fig: one((c, m, e) => [c[0], { x: Math.max(e.w, c[0].x), y: c[0].y }]) },
-  vline: { n: 1, name: 'Вертикальна лінія', g: 'Лінії', only: 't', fig: one((c, m, e) => [{ x: c[0].x, y: 0 }, { x: c[0].x, y: e.h }]) },
+  trend: { n: 2, name: tr('Лінія тренду'), g: tr('Лінії'), fig: two(c => [c[0], c[1]]) },
+  ray: { n: 2, name: tr('Промінь'), g: tr('Лінії'), fig: two(c => [c[0], beyond(c[0], c[1])]) },
+  ext: { n: 2, name: tr('Пряма'), g: tr('Лінії'), fig: two(c => [beyond(c[1], c[0]), beyond(c[0], c[1])]) },
+  hline: { n: 1, name: tr('Горизонтальна лінія'), g: tr('Лінії'), only: 'v', fig: one((c, m, e) => [{ x: 0, y: c[0].y }, { x: e.w, y: c[0].y }]) },
+  hray: { n: 1, name: tr('Горизонтальний промінь'), g: tr('Лінії'), fig: one((c, m, e) => [c[0], { x: Math.max(e.w, c[0].x), y: c[0].y }]) },
+  vline: { n: 1, name: tr('Вертикальна лінія'), g: tr('Лінії'), only: 't', fig: one((c, m, e) => [{ x: c[0].x, y: 0 }, { x: c[0].x, y: e.h }]) },
   channel: {
-    n: 3, name: 'Паралельний канал', g: 'Лінії', fill: true,
+    n: 3, name: tr('Паралельний канал'), g: tr('Лінії'), fill: true,
     fig(c, m) {
       if (c.length < 2) return [];
       if (c.length < 3) return [line([c[0], c[1]], m.s)];
@@ -133,10 +135,10 @@ export const TOOLS = {
       ];
     },
   },
-  fib: { n: 2, name: 'Корекція Фібоначчі', g: 'Фібоначчі', fill: true, fig: fib },
-  fibext: { n: 3, name: 'Розширення Фібоначчі', g: 'Фібоначчі', fill: true, fig: fib },
+  fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі'), fill: true, fig: fib },
+  fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі'), fill: true, fig: fib },
   rect: {
-    n: 2, name: 'Прямокутник', g: 'Фігури', fill: true,
+    n: 2, name: tr('Прямокутник'), g: tr('Фігури'), fill: true,
     fig: (c, m) => (c.length < 2 ? [] : poly([c[0], { x: c[1].x, y: c[0].y }, c[1], { x: c[0].x, y: c[1].y }], m.s)),
     // дві додаткові ручки на протилежних кутах
     extra: [
@@ -145,15 +147,15 @@ export const TOOLS = {
     ],
   },
   ellipse: {
-    n: 2, name: 'Коло', g: 'Фігури', fill: true,
+    n: 2, name: tr('Коло'), g: tr('Фігури'), fill: true,
     fig: (c, m) => (c.length < 2 ? [] : [{
       type: 'ell', attrs: { x: (c[0].x + c[1].x) / 2, y: (c[0].y + c[1].y) / 2, rx: Math.abs(c[1].x - c[0].x) / 2, ry: Math.abs(c[1].y - c[0].y) / 2 },
       styles: { color: m.s.c, size: m.s.w, dash: DASH[m.s.d], fill: m.s.fill ? rgba(m.s.c, 0.16) : null },
     }]),
   },
-  tri: { n: 3, name: 'Трикутник', g: 'Фігури', fill: true, fig: (c, m) => (c.length < 2 ? [] : c.length < 3 ? [line(c, m.s)] : poly(c, m.s)) },
+  tri: { n: 3, name: tr('Трикутник'), g: tr('Фігури'), fill: true, fig: (c, m) => (c.length < 2 ? [] : c.length < 3 ? [line(c, m.s)] : poly(c, m.s)) },
   arrow: {
-    n: 2, name: 'Стрілка', g: 'Фігури',
+    n: 2, name: tr('Стрілка'), g: tr('Фігури'),
     fig(c, m) {
       if (c.length < 2) return [];
       const [a, b] = c, ang = Math.atan2(b.y - a.y, b.x - a.x), L = 9 + m.s.w * 2;
@@ -161,9 +163,9 @@ export const TOOLS = {
       return [line([a, b], m.s), line([wing(0.5), b, wing(-0.5)], { ...m.s, d: 0 }), hit([[a, b]])];
     },
   },
-  brush: { free: true, name: 'Пензель', g: 'Фігури', fig: (c, m) => (c.length < 2 ? [] : [line(c, m.s, { smooth: true }), hit(c.slice(1).map((p, i) => [c[i], p]))]) },
+  brush: { free: true, name: tr('Пензель'), g: tr('Фігури'), fig: (c, m) => (c.length < 2 ? [] : [line(c, m.s, { smooth: true }), hit(c.slice(1).map((p, i) => [c[i], p]))]) },
   text: {
-    n: 1, name: 'Текст', g: 'Фігури',
+    n: 1, name: tr('Текст'), g: tr('Фігури'),
     fig: (c, m) => [{
       type: 'text', attrs: { x: c[0].x, y: c[0].y, text: m.s.text || '…', align: 'left', baseline: 'bottom' },
       styles: { style: 'fill', color: m.s.c, size: 11 + m.s.w * 3, family: FONT, weight: 'normal', borderSize: 0, backgroundColor: 'transparent', paddingLeft: 4, paddingRight: 4, paddingTop: 4, paddingBottom: 4 },

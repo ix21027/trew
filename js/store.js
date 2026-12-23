@@ -1,7 +1,7 @@
 // Локальне сховище. Усе живе в браузері; у кожного профілю — власний набір ключів.
 const P = 'trew:';
 const GLOBAL = /^(profiles|profile|sym|quotes)$/; // спільне для всіх профілів: їх перелік і кеші бірж
-const USER = /^(lists|list|ind|styles|theme|magnet|view|tfs|d:.+)$/; // те, що створила людина
+const USER = /^(lists|list|ind|styles|theme|magnet|view|tfs|lang|d:.+)$/; // те, що створила людина
 
 let onFull = () => {};
 export const setFullHandler = f => { onFull = f; };
@@ -19,13 +19,16 @@ const write = (k, v) => {
 let all = read(P + 'profiles', []);
 if (!Array.isArray(all)) all = [];
 all = all.filter(p => /^p[a-z0-9]+$/.test(p?.id) && typeof p.name === 'string');
-if (!all.length) all = [{ id: 'p1', name: 'Основний' }];
+const fresh = !all.length;
+if (fresh) all = [{ id: 'p1', name: '' }];
 let me = read(P + 'profile', all[0].id);
 if (!all.some(p => p.id === me)) me = all[0].id;
 
 const path = (key, pid = me) => P + (GLOBAL.test(key) ? key : `${pid}:${key}`);
 export const load = (key, def) => read(path(key), def);
 export const save = (key, value) => write(path(key), value);
+const uk = load('lang', 'en') === 'uk'; // словник сюди не підключити: він сам читає мову звідси
+if (fresh) all[0].name = uk ? 'Основний' : 'Main';
 
 // ---------------------------------------------------------------- профілі
 
@@ -41,7 +44,7 @@ const keysOf = pid => Object.keys(localStorage).filter(k => k.startsWith(`${P}${
 /** data — готовий вміст профілю; null, якщо в пам’яті браузера забракло місця. */
 export function addProfile(name, data = {}) {
   const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: free(name) };
-  for (const [k, v] of Object.entries(data)) {
+  for (const [k, v] of Object.entries({ lang: load('lang', 'en'), ...data })) {
     if (write(path(k, p.id), v)) continue;
     keysOf(p.id).forEach(x => localStorage.removeItem(x)); // половину профілю не лишаємо
     return null;
@@ -82,7 +85,7 @@ export function parse(text) {
   if (o?.app !== 'trew' || !Array.isArray(o.profiles) || !o.profiles.length) throw new Error('format');
   return o.profiles.map(p => {
     if (typeof p?.data !== 'object' || !p.data) throw new Error('format');
-    return { name: String(p.name || 'Профіль').slice(0, 80), data: Object.fromEntries(Object.entries(p.data).filter(([k, v]) => USER.test(k) && v !== null)) };
+    return { name: String(p.name || (uk ? 'Профіль' : 'Profile')).slice(0, 80), data: Object.fromEntries(Object.entries(p.data).filter(([k, v]) => USER.test(k) && v !== null)) };
   });
 }
 /** Долити дані у поточний профіль: списки й малюнки об’єднуються, решта береться з файлу. */

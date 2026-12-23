@@ -1,0 +1,57 @@
+// Мова інтерфейсу. Ключ — український текст, словник дає англійський.
+import { load } from './store.js';
+
+export const lang = load('lang', 'en') === 'uk' ? 'uk' : 'en';
+export const locale = lang === 'uk' ? 'uk' : 'en-GB';
+
+const EN = {
+  // екрани й меню
+  'Екрани': 'Screens', 'Списки': 'Watchlists', 'Графік': 'Chart', 'Меню': 'Menu', 'Мова': 'Language', 'Профіль': 'Profile', 'Кольори': 'Colors',
+  'Експорт налаштувань': 'Export settings', 'Імпорт налаштувань': 'Import settings', 'Встановити як додаток': 'Install as an app',
+  'У Safari натисни «Поділитися», далі «На початковий екран».': 'In Safari, tap Share, then Add to Home Screen.',
+  'У меню браузера вибери «Встановити додаток» або «Додати на головний екран».': 'In the browser menu, choose Install app or Add to Home screen.',
+  'Як у системі': 'System', 'Темна': 'Dark', 'Світла': 'Light', 'Фіолетова': 'Violet',
+  'Пам’ять браузера заповнена: останню зміну не збережено': 'Browser storage is full: the last change was not saved',
+  // профілі, експорт
+  'Експорт': 'Export', 'Імпорт': 'Import', 'Профіль «{0}»': 'Profile “{0}”', 'Усі профілі': 'All profiles', 'Це не файл trew': 'This is not a trew file',
+  'Додати як новий профіль': 'Add as a new profile', 'Долити у «{0}»': 'Merge into “{0}”', 'Профілі': 'Profiles', 'Назва профілю': 'Profile name', 'Новий профіль': 'New profile',
+  'Створити порожній': 'Create an empty one', 'Копія профілю': 'Copy of the profile', 'Копія поточного': 'Copy the current one', 'Створити': 'Create',
+  'Перейменувати «{0}»': 'Rename “{0}”', 'Видалити «{0}»': 'Delete “{0}”', 'Видалити «{0}»?': 'Delete “{0}”?', 'Видалити «{0}» з усіма списками й малюнками?': 'Delete “{0}” with all its watchlists and drawings?',
+  // стан
+  'Немає мережі': 'No connection', '{ex} не відповідає в цій мережі': '{ex} does not respond on this network', '{ex} не працює в цьому регіоні': '{ex} is not available in this region',
+  '{ex} просить зачекати: забагато запитів': '{ex} asks to wait: too many requests', 'На {ex} немає свічок для {t}': '{ex} has no candles for {t}', '{ex} відповіла помилкою': '{ex} returned an error',
+  'Повторити': 'Retry', 'Відкрити на {0}': 'Open on {0}',
+  // малювання
+  'Малювання': 'Drawing', 'Малюй пальцем по графіку': 'Draw on the chart with your finger', 'Веди й торкнись': 'Drag, then tap', 'Точка {0} з {1}: веди й торкнись': 'Point {0} of {1}: drag, then tap',
+  'Магніт вимкнено': 'Magnet off', 'Магніт: слабкий': 'Magnet: weak', 'Магніт: сильний': 'Magnet: strong', 'Скасувати': 'Cancel',
+  'Виділена фігура': 'Selected drawing', 'Колір': 'Color', 'Товщина': 'Width', 'Розмір': 'Size', 'Вигляд лінії': 'Line style', 'Лінія': 'Line', 'Суцільна': 'Solid', 'Штрих': 'Dashed', 'Крапки': 'Dotted',
+  '{0}: налаштування': '{0}: settings', 'Копія': 'Copy', 'Закріпити': 'Lock', 'Відкріпити': 'Unlock', 'Видалити': 'Delete', 'Заливка': 'Fill',
+  'Продовжити праворуч': 'Extend right', 'Продовжити ліворуч': 'Extend left', 'Розвернути рівні': 'Reverse levels', 'Рівень {0}': 'Level {0}', 'Значення рівня': 'Level value',
+  'Усі малюнки': 'All drawings', 'Сховати': 'Hide', 'Малюнки видалено': 'Drawings deleted', 'Повернути': 'Undo', 'Видалити всі ({0})': 'Delete all ({0})',
+  'Лінії': 'Lines', 'Фібоначчі': 'Fibonacci', 'Фігури': 'Shapes', 'Лінія тренду': 'Trend line', 'Промінь': 'Ray', 'Пряма': 'Extended line', 'Горизонтальна лінія': 'Horizontal line', 'Горизонтальний промінь': 'Horizontal ray',
+  'Вертикальна лінія': 'Vertical line', 'Паралельний канал': 'Parallel channel', 'Корекція Фібоначчі': 'Fib retracement', 'Розширення Фібоначчі': 'Fib extension', 'Прямокутник': 'Rectangle', 'Коло': 'Ellipse',
+  'Трикутник': 'Triangle', 'Стрілка': 'Arrow', 'Пензель': 'Brush', 'Текст': 'Text',
+  // графік
+  'Символ': 'Symbol', 'Скасувати дію': 'Undo', 'Повернути дію': 'Redo', 'Ще': 'More', 'Автоматична шкала': 'Auto scale', 'А': 'A', 'Додати у список': 'Add to watchlist',
+  'Вигляд': 'Style', 'Свічки': 'Candles', 'Порожні': 'Hollow', 'Бари': 'Bars', 'Логарифмічна шкала': 'Logarithmic scale', 'High і Low на шкалі': 'High and Low on the scale', 'MA на шкалі': 'MA on the scale',
+  'Індикатори': 'Indicators', 'Параметри через кому': 'Values separated by commas', '{0}: параметри': '{0}: values', 'До {0} цілих чисел через кому': 'Up to {0} whole numbers separated by commas', 'Потрібно чисел: {0}': 'Numbers needed: {0}',
+  'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Стохастик': 'Stochastic',
+  'В': 'O', 'Мкс': 'H', 'Мін': 'L', 'З': 'C',
+  // таймфрейми й час
+  'Таймфрейм': 'Interval', 'Хвилини': 'Minutes', 'Години': 'Hours', 'Дні': 'Days', 'Свої': 'Custom', 'Свій інтервал': 'Custom interval', 'Одиниця': 'Unit', 'Додати': 'Add', 'Прибрати {0}': 'Remove {0}', 'Від 1 до {0} {1}': 'From 1 to {0} {1}',
+  'с': 's', 'хв': 'm', 'г': 'h', 'Д': 'D', 'Т': 'W', 'М': 'M', 'Р': 'Y', 'хвилин': 'minutes', 'годин': 'hours', 'днів': 'days', 'тижнів': 'weeks', 'місяців': 'months',
+  '{0}д {1}г': '{0}d {1}h', '{0}г {1}хв': '{0}h {1}m', '{0}хв': '{0}m',
+  'Час': 'Time', 'Час і відкриття ринків': 'Time and market opens', 'Відкриття ринків на графіку': 'Market opens on the chart', 'відкриття через {0}': 'opens in {0}', 'Місцевий': 'Local',
+  'Токіо': 'Tokyo', 'Лондон': 'London', 'Нью-Йорк': 'New York',
+  // списки й пошук
+  'ф’ючерс': 'futures', 'спот': 'spot', 'Мій список': 'My list', 'Готово': 'Done', 'Додати символ': 'Add symbol', 'Редагувати список': 'Edit list', 'У списку ще нічого немає.': 'This list is empty.', '{0} прибрано': '{0} removed',
+  'Новий список': 'New list', 'Назва списку': 'List name', 'Створити список': 'Create a list', '{0} у списках': '{0} in watchlists', '{0} у список': '{0}: add to watchlist',
+  'Усі': 'All', 'Binance ф’ючерси': 'Binance futures', 'Binance спот': 'Binance spot', 'Пошук': 'Search', 'Пошук символу': 'Symbol search', 'Завантажую символи…': 'Loading symbols…', 'Нічого не знайдено': 'Nothing found',
+  'Біржі не відповідають. Перевір мережу й відкрий пошук ще раз.': 'The exchanges do not respond. Check the connection and open search again.', 'Закрити': 'Close',
+};
+/** tr('Точка {0} з {1}', 1, 2) */
+export const tr = (s, ...a) => {
+  const t = lang === 'en' ? EN[s] ?? s : s;
+  return a.length ? t.replace(/\{(\d)\}/g, (m, i) => a[i]) : t;
+};
+export const keys = () => Object.keys(EN);

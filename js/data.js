@@ -1,29 +1,31 @@
 // Дані бірж: свічки, живі потоки, списки символів. Усе — напряму з браузера.
 import { load, save } from './store.js';
+import { tr } from './i18n.js';
 
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 export const TFS = [
-  { id: '1m', label: '1хв', ms: MIN, period: ['minute', 1], bn: '1m', by: '1', ok: '1m', g: 'Хвилини' },
-  { id: '3m', label: '3хв', ms: 3 * MIN, period: ['minute', 3], bn: '3m', by: '3', ok: '3m', g: 'Хвилини' },
-  { id: '5m', label: '5хв', ms: 5 * MIN, period: ['minute', 5], bn: '5m', by: '5', ok: '5m', g: 'Хвилини' },
-  { id: '15m', label: '15хв', ms: 15 * MIN, period: ['minute', 15], bn: '15m', by: '15', ok: '15m', g: 'Хвилини' },
-  { id: '30m', label: '30хв', ms: 30 * MIN, period: ['minute', 30], bn: '30m', by: '30', ok: '30m', g: 'Хвилини' },
-  { id: '1h', label: '1г', ms: HOUR, period: ['hour', 1], bn: '1h', by: '60', ok: '1H', g: 'Години' },
-  { id: '2h', label: '2г', ms: 2 * HOUR, period: ['hour', 2], bn: '2h', by: '120', ok: '2H', g: 'Години' },
-  { id: '4h', label: '4г', ms: 4 * HOUR, period: ['hour', 4], bn: '4h', by: '240', ok: '4H', g: 'Години' },
-  { id: '6h', label: '6г', ms: 6 * HOUR, period: ['hour', 6], bn: '6h', by: '360', ok: '6Hutc', g: 'Години' },
-  { id: '12h', label: '12г', ms: 12 * HOUR, period: ['hour', 12], bn: '12h', by: '720', ok: '12Hutc', g: 'Години' },
-  { id: '1D', label: '1Д', ms: DAY, period: ['day', 1], bn: '1d', by: 'D', ok: '1Dutc', g: 'Дні' },
-  { id: '1W', label: '1Т', ms: 7 * DAY, period: ['week', 1], bn: '1w', by: 'W', ok: '1Wutc', g: 'Дні' },
-  { id: '1M', label: '1М', ms: 30 * DAY, period: ['month', 1], bn: '1M', by: 'M', ok: '1Mutc', g: 'Дні' },
+  { id: '1m', ms: MIN, period: ['minute', 1], bn: '1m', by: '1', ok: '1m', g: tr('Хвилини') },
+  { id: '3m', ms: 3 * MIN, period: ['minute', 3], bn: '3m', by: '3', ok: '3m', g: tr('Хвилини') },
+  { id: '5m', ms: 5 * MIN, period: ['minute', 5], bn: '5m', by: '5', ok: '5m', g: tr('Хвилини') },
+  { id: '15m', ms: 15 * MIN, period: ['minute', 15], bn: '15m', by: '15', ok: '15m', g: tr('Хвилини') },
+  { id: '30m', ms: 30 * MIN, period: ['minute', 30], bn: '30m', by: '30', ok: '30m', g: tr('Хвилини') },
+  { id: '1h', ms: HOUR, period: ['hour', 1], bn: '1h', by: '60', ok: '1H', g: tr('Години') },
+  { id: '2h', ms: 2 * HOUR, period: ['hour', 2], bn: '2h', by: '120', ok: '2H', g: tr('Години') },
+  { id: '4h', ms: 4 * HOUR, period: ['hour', 4], bn: '4h', by: '240', ok: '4H', g: tr('Години') },
+  { id: '6h', ms: 6 * HOUR, period: ['hour', 6], bn: '6h', by: '360', ok: '6Hutc', g: tr('Години') },
+  { id: '12h', ms: 12 * HOUR, period: ['hour', 12], bn: '12h', by: '720', ok: '12Hutc', g: tr('Години') },
+  { id: '1D', ms: DAY, period: ['day', 1], bn: '1d', by: 'D', ok: '1Dutc', g: tr('Дні') },
+  { id: '1W', ms: 7 * DAY, period: ['week', 1], bn: '1w', by: 'W', ok: '1Wutc', g: tr('Дні') },
+  { id: '1M', ms: 30 * DAY, period: ['month', 1], bn: '1M', by: 'M', ok: '1Mutc', g: tr('Дні') },
 ];
 
 // Свій інтервал: біржі дають лише стандартні, тому решту складаємо з менших свічок.
 export const UNITS = {
-  m: { t: 'хв', name: 'хвилин', ms: MIN, max: 1440, p: 'minute' }, h: { t: 'г', name: 'годин', ms: HOUR, max: 24, p: 'hour' },
-  D: { t: 'Д', name: 'днів', ms: DAY, max: 365, p: 'day' }, W: { t: 'Т', name: 'тижнів', ms: 7 * DAY, max: 52, p: 'week' }, M: { t: 'М', name: 'місяців', ms: 30 * DAY, max: 12, p: 'month' },
+  m: { t: tr('хв'), name: tr('хвилин'), ms: MIN, max: 1440, p: 'minute' }, h: { t: tr('г'), name: tr('годин'), ms: HOUR, max: 24, p: 'hour' },
+  D: { t: tr('Д'), name: tr('днів'), ms: DAY, max: 365, p: 'day' }, W: { t: tr('Т'), name: tr('тижнів'), ms: 7 * DAY, max: 52, p: 'week' }, M: { t: tr('М'), name: tr('місяців'), ms: 30 * DAY, max: 12, p: 'month' },
 };
+for (const t of TFS) t.label = t.id.slice(0, -1) + UNITS[t.id.at(-1)].t;
 const made = new Map();
 function makeTf(id) {
   const [, d, u] = /^([1-9]\d{0,3})([mhDWM])$/.exec(id) ?? [], n = +d, U = UNITS[u];
@@ -39,13 +41,16 @@ export function tfOf(id) {
   if (!made.has(id)) made.set(id, makeTf(String(id)));
   return made.get(id) ?? TFS[5];
 }
-export const customTfs = () => { const a = load('tfs', []); return (Array.isArray(a) ? a : []).map(x => tfOf(x?.id)).filter((t, i, all) => t.base && all.indexOf(t) === i).sort((a, b) => a.ms - b.ms); };
+// 3 і 5 днів має не кожна біржа, тож складаємо їх із денних однаково для всіх
+TFS.splice(TFS.findIndex(t => t.id === '1W'), 0, ...['3D', '5D'].map(id => ({ ...makeTf(id), g: tfOf('1D').g })));
+
+export const customTfs = () => { const a = load('tfs', []); return (Array.isArray(a) ? a : []).map(x => tfOf(x?.id)).filter((t, i, all) => t.base && !t.g && all.indexOf(t) === i).sort((a, b) => a.ms - b.ms); };
 export const allTfs = () => [...TFS, ...customTfs()].sort((a, b) => a.ms - b.ms);
 /** Повертає таймфрейм або null, якщо такого інтервалу не буває. */
 export function addTf(n, u) {
   if (!Number.isInteger(n) || n < 1 || n > UNITS[u].max) return null;
   const t = tfOf(n + u);
-  if (t.base) save('tfs', [...customTfs().filter(x => x !== t), t].map(x => ({ id: x.id })));
+  if (t.base && !t.g) save('tfs', [...customTfs().filter(x => x !== t), t].map(x => ({ id: x.id })));
   return t;
 }
 export const removeTf = id => save('tfs', customTfs().filter(t => t.id !== id).map(t => ({ id: t.id })));
@@ -80,12 +85,12 @@ function glue(bars, tf) {
 // ---------------------------------------------------------------- символи
 
 export const EX = {
-  bf: { name: 'Binance', kind: 'ф’ючерс', perp: true, fam: 'bn', alt: 'by' },
-  bn: { name: 'Binance', kind: 'спот', perp: false, fam: 'bn', alt: 'bs' },
-  by: { name: 'Bybit', kind: 'ф’ючерс', perp: true, fam: 'by', alt: 'bf' },
-  bs: { name: 'Bybit', kind: 'спот', perp: false, fam: 'by', alt: 'bn' },
-  ok: { name: 'OKX', kind: 'ф’ючерс', perp: true, fam: 'ok', alt: 'bf' },
-  os: { name: 'OKX', kind: 'спот', perp: false, fam: 'ok', alt: 'bn' },
+  bf: { name: 'Binance', kind: tr('ф’ючерс'), perp: true, fam: 'bn', alt: 'by' },
+  bn: { name: 'Binance', kind: tr('спот'), perp: false, fam: 'bn', alt: 'bs' },
+  by: { name: 'Bybit', kind: tr('ф’ючерс'), perp: true, fam: 'by', alt: 'bf' },
+  bs: { name: 'Bybit', kind: tr('спот'), perp: false, fam: 'by', alt: 'bn' },
+  ok: { name: 'OKX', kind: tr('ф’ючерс'), perp: true, fam: 'ok', alt: 'bf' },
+  os: { name: 'OKX', kind: tr('спот'), perp: false, fam: 'ok', alt: 'bn' },
 };
 const ID_RE = /^(bf|bn|by|bs|ok|os):[A-Z0-9\-_.一-鿿]{2,40}$/u;
 export const validId = id => typeof id === 'string' && ID_RE.test(id);
@@ -155,7 +160,7 @@ let tail = null; // малі свічки, з яких зараз складає
 const tailKey = (id, tf) => id + '|' + tf.id;
 async function fetchGlued(id, tf, { end = null, limit = 1000 } = {}) {
   const b = tf.base, P = EX[info(id).ex].fam === 'ok' ? 300 : 1000, want = (Math.min(limit, 500) + 1) * tf.n, size = Math.min(P, want);
-  const pages = b.ms > DAY ? 1 : Math.min(b.ms === DAY ? 3 : 8, Math.ceil(want / P));
+  const pages = b.ms > DAY ? 1 : Math.min(8, Math.ceil(want / P));
   const top = end ?? (Math.floor(Date.now() / b.ms) + 1) * b.ms;
   const got = await Promise.allSettled(Array.from({ length: pages }, (_, i) => fetchNative(id, b, { end: i || end ? top - i * size * b.ms : null, limit: size })));
   if (got[0].status === 'rejected') throw got[0].reason;

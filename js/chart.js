@@ -2,6 +2,7 @@
 import { fetchBars, subBars, onReconnect, barEnd, info, tfOf, FeedError } from './data.js';
 import { rgba } from './tools.js';
 import { opens } from './markets.js';
+import { tr, locale } from './i18n.js';
 
 const K = window.klinecharts, PANE = 'candle_pane';
 const FONT = '-apple-system, system-ui, Roboto, Arial, sans-serif';
@@ -11,11 +12,11 @@ const BASE = {
   rsi: '#7e57c2', band: 'rgba(126,87,194,.08)', k: '#2962ff', d: '#ff6d00', atr: '#b22833', hist: ['#26a69a', '#b2dfdb', '#ffcdd2', '#ff5252'],
 };
 export const THEMES = {
-  dark: { ...BASE, name: 'Темна', bg: '#0f0f0f', text: '#dbdbdb', muted: '#8c8c8c', grid: 'rgba(242,242,242,.06)', line: '#2e2e2e', cross: '#8c8c8c', tag: '#363636' },
-  light: { ...BASE, name: 'Світла', bg: '#ffffff', text: '#0f0f0f', muted: '#6a6d78', grid: 'rgba(15,15,15,.06)', line: '#ebebeb', cross: '#9598a1', tag: '#0f0f0f' },
+  dark: { ...BASE, name: tr('Темна'), bg: '#0f0f0f', text: '#dbdbdb', muted: '#8c8c8c', grid: 'rgba(242,242,242,.06)', line: '#2e2e2e', cross: '#8c8c8c', tag: '#363636' },
+  light: { ...BASE, name: tr('Світла'), bg: '#ffffff', text: '#0f0f0f', muted: '#6a6d78', grid: 'rgba(15,15,15,.06)', line: '#ebebeb', cross: '#9598a1', tag: '#0f0f0f' },
   // сірі й чорні свічки на фіолетовому; панелі навколо графіка темні (shell)
   violet: {
-    hl: '#142e61', name: 'Фіолетова', bg: '#5c587d', shell: '#1f1f1f', text: '#100f1f', muted: '#100f1f', grid: 'rgba(16,15,31,.06)', line: '#514d70', cross: '#cfcddc', tag: '#142e61',
+    hl: '#142e61', name: tr('Фіолетова'), bg: '#5c587d', shell: '#1f1f1f', text: '#100f1f', muted: '#100f1f', grid: 'rgba(16,15,31,.06)', line: '#514d70', cross: '#cfcddc', tag: '#142e61',
     up: '#b8b8b8', dn: '#000000', wick: '#b8b8b8', val: '#100f1f', mark: '#b8b8b8', last: '#000000', draw: '#ffffff', area: '#ffffff', lift: true,
     rsi: '#e6dcff', band: 'rgba(255,255,255,.06)', k: '#a9cbff', d: '#fb9800', atr: '#ffb4ab', hist: ['#b8b8b8', '#8f8ca6', '#3a3750', '#000000'],
     lines: {
@@ -45,13 +46,13 @@ export function ink(hex) {
 // ------------------------------------------------------------ індикатори
 
 export const INDS = {
-  VOL: { name: 'Об’єм', main: true, kl: 'TVOL', def: null },
-  MA: { name: 'Ковзна середня (MA)', main: true, kl: 'MA', def: [50, 200], max: 5, colors: ['#2962ff', '#ff9800', '#9c27b0', '#00bcd4', '#e91e63'] },
-  EMA: { name: 'Експоненційна середня (EMA)', main: true, kl: 'EMA', def: [25, 60, 120, 240], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
-  BOLL: { name: 'Смуги Боллінджера', main: true, kl: 'BOLL', def: [20, 2], colors: ['#f23645', '#2962ff', '#089981'] },
+  VOL: { name: tr('Об’єм'), main: true, kl: 'TVOL', def: null },
+  MA: { name: tr('Ковзна середня (MA)'), main: true, kl: 'MA', def: [50, 200], max: 5, colors: ['#2962ff', '#ff9800', '#9c27b0', '#00bcd4', '#e91e63'] },
+  EMA: { name: tr('Експоненційна середня (EMA)'), main: true, kl: 'EMA', def: [25, 60, 120, 240], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
+  BOLL: { name: tr('Смуги Боллінджера'), main: true, kl: 'BOLL', def: [20, 2], colors: ['#f23645', '#2962ff', '#089981'] },
   RSI: { name: 'RSI', kl: 'TRSI', def: [14] },
   MACD: { name: 'MACD', kl: 'TMACD', def: [12, 26, 9] },
-  STOCH: { name: 'Стохастик', kl: 'TSTOCH', def: [14, 1, 3] },
+  STOCH: { name: tr('Стохастик'), kl: 'TSTOCH', def: [14, 1, 3] },
   ATR: { name: 'ATR', kl: 'TATR', def: [14] },
 };
 
@@ -61,10 +62,10 @@ const big = v => (v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).t
 
 // Обсяг унизу основного графіка, без власної панелі й без впливу на шкалу цін.
 K.registerIndicator({
-  name: 'TVOL', shortName: 'Об’єм', figures: [], calc: d => d.map(k => ({ v: k.volume, up: k.close >= k.open })),
+  name: 'TVOL', shortName: tr('Об’єм'), figures: [], calc: d => d.map(k => ({ v: k.volume, up: k.close >= k.open })),
   createTooltipDataSource({ indicator, crosshair }) {
     const r = indicator.result[crosshair.dataIndex ?? indicator.result.length - 1];
-    return { name: 'Об’єм', calcParamsText: '', features: [], legends: r ? [{ title: { text: '', color: theme.muted }, value: { text: big(r.v), color: tone(r.up) } }] : [] };
+    return { name: tr('Об’єм'), calcParamsText: '', features: [], legends: r ? [{ title: { text: '', color: theme.muted }, value: { text: big(r.v), color: tone(r.up) } }] : [] };
   },
   draw({ ctx, chart, indicator, bounding, xAxis }) {
     const { from, to } = chart.getVisibleRange(), r = indicator.result, w = Math.max(1, chart.getBarSpace().gapBar);
@@ -282,7 +283,7 @@ function legend({ prev, current: k }) {
   const p = chart.getSymbol()?.pricePrecision ?? 2, base = prev?.close ?? k.open, ch = k.close - base;
   const color = tone(k.close >= k.open);
   const f = (t, v) => ({ title: { text: t + ' ', color: theme.muted }, value: { text: num(v, p), color } });
-  return [f('В', k.open), f('Мкс', k.high), f('Мін', k.low), f('З', k.close),
+  return [f(tr('В'), k.open), f(tr('Мкс'), k.high), f(tr('Мін'), k.low), f(tr('З'), k.close),
     { title: '', value: { text: `${ch >= 0 ? '+' : '−'}${num(Math.abs(ch), p)} (${ch >= 0 ? '+' : '−'}${Math.abs((ch / base) * 100).toFixed(2)}%)`, color: tone(ch >= 0) } }];
 }
 
@@ -297,13 +298,13 @@ function countdown({ data }) {
   if (!cur.tf) return '';
   let s = Math.floor((barEnd(data.timestamp, cur.tf) - Date.now()) / 1000);
   if (s < 0) return '';
-  if (s >= 86400) return `${Math.floor(s / 86400)}д ${Math.floor((s % 86400) / 3600)}г`;
+  if (s >= 86400) return tr('{0}д {1}г', Math.floor(s / 86400), Math.floor((s % 86400) / 3600));
   return (s >= 3600 ? pad(Math.floor(s / 3600)) + ':' : '') + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60);
 }
 const DF = {};
 function when(ts, opt) {
   const tz = chart.getTimezone(), k = tz + JSON.stringify(opt);
-  return (DF[k] ??= new Intl.DateTimeFormat('uk', { timeZone: tz, ...opt })).format(ts).replace(/\s?р\.$/, '').replace('.', '');
+  return (DF[k] ??= new Intl.DateTimeFormat(locale, { timeZone: tz, ...opt })).format(ts).replace(/\s?р\.$/, '').replace('.', '');
 }
 function formatDate({ timestamp: ts, template, type }) {
   const hm = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
@@ -317,11 +318,27 @@ function formatDate({ timestamp: ts, template, type }) {
   return cur.tf && cur.tf.ms < 86400e3 ? `${d}  ${when(ts, hm)}` : d;
 }
 
+const BAR = 7; // звична ширина свічки
+/** Подвійний дотик по шкалі часу повертає звичний масштаб і останню свічку, як у TradingView. Для шкали ціни це вміє бібліотека. */
+function timeAxisTaps(el) {
+  let down = null, last = null;
+  const on = e => { const r = chart.getDom('x_axis_pane', 'main')?.getBoundingClientRect(); return r && e.clientY >= r.top && e.clientY <= r.bottom && e.clientX >= r.left && e.clientX <= r.right; };
+  el.addEventListener('pointerdown', e => { down = e.isPrimary && on(e) ? e : null; if (!down) last = null; }, true);
+  el.addEventListener('pointercancel', () => { down = last = null; }, true);
+  el.addEventListener('pointerup', e => {
+    const tap = down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 8 && e.timeStamp - down.timeStamp < 350;
+    if (tap && last && e.timeStamp - last.timeStamp < 450 && Math.abs(e.clientX - last.clientX) < 30) { last = null; chart.setBarSpace(BAR); chart.scrollToRealTime(); }
+    else last = tap ? e : null;
+    down = null;
+  }, true);
+}
+
 export function create(el, h) {
   hooks = h;
-  K.registerLocale('uk', { time: '', open: '', high: '', low: '', close: '', volume: '', change: '', turnover: '', second: 'с', minute: 'хв', hour: 'г', day: 'Д', week: 'Т', month: 'М', year: 'Р' });
+  K.registerLocale('uk', { time: '', open: '', high: '', low: '', close: '', volume: '', change: '', turnover: '', second: tr('с'), minute: tr('хв'), hour: tr('г'), day: tr('Д'), week: tr('Т'), month: tr('М'), year: tr('Р') });
   chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: { min: 1, max: 60 }, yAxis: { gap: { top: 0.18, bottom: 0.2 } } } });
-  chart.setBarSpace(7);
+  chart.setBarSpace(BAR);
+  timeAxisTaps(el);
   chart.setOffsetRightDistance(56);
   chart.setDataLoader({
     async getBars({ type, timestamp, callback }) {

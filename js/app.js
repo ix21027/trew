@@ -1,5 +1,6 @@
 // Складання застосунку: екрани, панелі, шторки.
 import { load, save, dump, parse, merge, contents, profiles, addProfile, renameProfile, removeProfile, useProfile, setFullHandler } from './store.js';
+import { tr, lang, locale } from './i18n.js';
 import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
 import { TOOLS, DASH } from './tools.js';
 import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet } from './ui.js';
@@ -19,7 +20,8 @@ const saveView = () => save('view', view);
 
 // ----------------------------------------------------------------- екрани
 
-let tab = 'chart';
+let tab = sessionStorage.getItem('trew:tab') ?? 'chart'; // після зміни мови повертаємось у меню
+sessionStorage.removeItem('trew:tab');
 function go(name) {
   tab = name;
   document.body.dataset.tab = name;
@@ -37,8 +39,8 @@ function openSymbol(id) {
 // ------------------------------------------------------------------ графік
 
 const ERR = {
-  offline: 'Немає мережі', network: '{ex} не відповідає в цій мережі', blocked: '{ex} не працює в цьому регіоні',
-  limit: '{ex} просить зачекати: забагато запитів', symbol: 'На {ex} немає свічок для {t}', http: '{ex} відповіла помилкою',
+  offline: tr('Немає мережі'), network: tr('{ex} не відповідає в цій мережі'), blocked: tr('{ex} не працює в цьому регіоні'),
+  limit: tr('{ex} просить зачекати: забагато запитів'), symbol: tr('На {ex} немає свічок для {t}'), http: tr('{ex} відповіла помилкою'),
 };
 const hooks = {
   loading(on, id, tf) {
@@ -47,8 +49,8 @@ const hooks = {
   },
   error(kind, id, tf) {
     const s = info(id), text = (ERR[kind] ?? ERR.http).replace('{ex}', s.exName).replace('{t}', s.ticker), alt = altId(id);
-    const other = kind !== 'offline' && h('button', { type: 'button', onclick: () => C.show(alt, tf.id) }, `Відкрити на ${EX[alt.slice(0, 2)].name}`);
-    $('#err').replaceChildren(h('p', {}, text), h('div', {}, h('button.main', { type: 'button', onclick: () => C.show(id, tf.id) }, 'Повторити'), other));
+    const other = kind !== 'offline' && h('button', { type: 'button', onclick: () => C.show(alt, tf.id) }, tr('Відкрити на {0}', EX[alt.slice(0, 2)].name));
+    $('#err').replaceChildren(h('p', {}, text), h('div', {}, h('button.main', { type: 'button', onclick: () => C.show(id, tf.id) }, tr('Повторити')), other));
     $('#err').hidden = false;
   },
   leave() { D.stop(); D.select(null); },
@@ -63,8 +65,8 @@ const hooks = {
 
 // ---------------------------------------------------------------- малювання
 
-const step = (t, n) => (TOOLS[t].free ? 'Малюй пальцем по графіку' : `${TOOLS[t].n > 1 ? `Точка ${n + 1} з ${TOOLS[t].n}: в` : 'В'}еди й торкнись`);
-const MAG = { off: 'Магніт вимкнено', weak: 'Магніт: слабкий', strong: 'Магніт: сильний' };
+const step = (t, n) => (TOOLS[t].free ? tr('Малюй пальцем по графіку') : TOOLS[t].n > 1 ? tr('Точка {0} з {1}: веди й торкнись', n + 1, TOOLS[t].n) : tr('Веди й торкнись'));
+const MAG = { off: tr('Магніт вимкнено'), weak: tr('Магніт: слабкий'), strong: tr('Магніт: сильний') };
 function magnetBtn() {
   const b = btn('magnet', MAG[D.getMagnet()], () => {
     const next = { off: 'weak', weak: 'strong', strong: 'off' }[D.getMagnet()];
@@ -80,10 +82,10 @@ const drawHooks = {
     $('#b-draw').classList.toggle('on', !!t);
     const el = $('#hint');
     el.hidden = !t;
-    if (t) el.replaceChildren(icon(t), h('span', {}, step(t, n)), magnetBtn(), btn('close', 'Скасувати', D.stop));
+    if (t) el.replaceChildren(icon(t), h('span', {}, step(t, n)), magnetBtn(), btn('close', tr('Скасувати'), D.stop));
   },
   select(d) { selBar(d); },
-  askText: v => ask('Текст', v),
+  askText: v => ask(tr('Текст'), v),
 };
 
 const COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#673ab7', '#9c27b0', '#e91e63', '#ffffff', '#b2b5be', '#787b86', '#434651', '#000000', '#80cbc4'];
@@ -96,39 +98,39 @@ function selBar(d) {
   const el = $('#sel');
   el.hidden = !d;
   if (!d) return;
-  const T = TOOLS[d.tool], dot = h('button.ib.dot', { type: 'button', 'aria-label': 'Колір', title: 'Колір', onclick: () => styleSheet(d) }, h('i', { style: `background:${d.s.c}` }));
-  const w = h('button.ib', { type: 'button', 'aria-label': 'Товщина', title: 'Товщина', onclick: () => D.restyle({ w: (d.s.w % 4) + 1 }) }, h('b', {}, `${d.s.w}px`));
-  const st = h('button.ib', { type: 'button', 'aria-label': 'Вигляд лінії', title: 'Вигляд лінії', onclick: () => D.restyle({ d: (d.s.d + 1) % 3 }) }, sample(d.s.d));
+  const T = TOOLS[d.tool], dot = h('button.ib.dot', { type: 'button', 'aria-label': tr('Колір'), title: tr('Колір'), onclick: () => styleSheet(d) }, h('i', { style: `background:${d.s.c}` }));
+  const w = h('button.ib', { type: 'button', 'aria-label': tr('Товщина'), title: tr('Товщина'), onclick: () => D.restyle({ w: (d.s.w % 4) + 1 }) }, h('b', {}, `${d.s.w}px`));
+  const st = h('button.ib', { type: 'button', 'aria-label': tr('Вигляд лінії'), title: tr('Вигляд лінії'), onclick: () => D.restyle({ d: (d.s.d + 1) % 3 }) }, sample(d.s.d));
   const isFib = d.tool.startsWith('fib');
   el.replaceChildren(...[
-    !isFib && dot, w, d.tool !== 'text' && st, btn('gear', `${T.name}: налаштування`, () => styleSheet(d)),
-    btn('copy', 'Копія', D.clone), btn(d.lock ? 'lock' : 'unlock', d.lock ? 'Відкріпити' : 'Закріпити', D.toggleLock, d.lock ? '.on' : ''), btn('trash', 'Видалити', () => D.remove()),
+    !isFib && dot, w, d.tool !== 'text' && st, btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
+    btn('copy', tr('Копія'), D.clone), btn(d.lock ? 'lock' : 'unlock', d.lock ? tr('Відкріпити') : tr('Закріпити'), D.toggleLock, d.lock ? '.on' : ''), btn('trash', tr('Видалити'), () => D.remove()),
   ].filter(Boolean));
 }
 
 function styleSheet(d) {
   const T = TOOLS[d.tool], isFib = d.tool.startsWith('fib'), box = h('div.form');
-  const swatches = h('div.sw', { role: 'group', 'aria-label': 'Колір' });
+  const swatches = h('div.sw', { role: 'group', 'aria-label': tr('Колір') });
   const paintSw = () => swatches.replaceChildren(...COLORS.map(c => h('button' + (c === d.s.c ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { D.restyle({ c }); paintSw(); } })));
   if (d.tool === 'text') {
-    const t = h('input', { type: 'text', maxlength: '80', 'aria-label': 'Текст' });
+    const t = h('input', { type: 'text', maxlength: '80', 'aria-label': tr('Текст') });
     t.value = d.s.text;
     t.addEventListener('input', () => { if (t.value.trim()) D.restyle({ text: t.value }); });
     box.append(t);
   }
   if (!isFib) { paintSw(); box.append(swatches); }
-  box.append(h('div.fl', {}, h('span', {}, d.tool === 'text' ? 'Розмір' : 'Товщина'), segmented([1, 2, 3, 4].map(n => [n, String(n)]), d.s.w, w => D.restyle({ w }), 'Товщина')));
-  if (d.tool !== 'text') box.append(h('div.fl', {}, h('span', {}, 'Лінія'), segmented([[0, 'Суцільна'], [1, 'Штрих'], [2, 'Крапки']], d.s.d, v => D.restyle({ d: v }), 'Лінія')));
-  if (T.fill) box.append(toggle('Заливка', !!d.s.fill, fill => D.restyle({ fill })));
+  box.append(h('div.fl', {}, h('span', {}, d.tool === 'text' ? tr('Розмір') : tr('Товщина')), segmented([1, 2, 3, 4].map(n => [n, String(n)]), d.s.w, w => D.restyle({ w }), tr('Товщина'))));
+  if (d.tool !== 'text') box.append(h('div.fl', {}, h('span', {}, tr('Лінія')), segmented([[0, tr('Суцільна')], [1, tr('Штрих')], [2, tr('Крапки')]], d.s.d, v => D.restyle({ d: v }), tr('Лінія'))));
+  if (T.fill) box.append(toggle(tr('Заливка'), !!d.s.fill, fill => D.restyle({ fill })));
   if (isFib) {
     box.append(
-      toggle('Лінія тренду', d.s.trend !== false, trend => D.restyle({ trend })),
-      toggle('Продовжити праворуч', !!d.s.right, right => D.restyle({ right })),
-      toggle('Продовжити ліворуч', !!d.s.left, left => D.restyle({ left })),
-      toggle('Розвернути рівні', !!d.s.rev, rev => D.restyle({ rev })),
+      toggle(tr('Лінія тренду'), d.s.trend !== false, trend => D.restyle({ trend })),
+      toggle(tr('Продовжити праворуч'), !!d.s.right, right => D.restyle({ right })),
+      toggle(tr('Продовжити ліворуч'), !!d.s.left, left => D.restyle({ left })),
+      toggle(tr('Розвернути рівні'), !!d.s.rev, rev => D.restyle({ rev })),
       h('div.lv', {}, d.s.lv.map((l, i) => {
         const upd = patch => D.restyle({ lv: d.s.lv.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-        const c = h('input', { type: 'checkbox', 'aria-label': `Рівень ${l.v}` }), v = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Значення рівня' });
+        const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Значення рівня') });
         c.checked = l.on; v.value = l.v;
         c.addEventListener('change', () => upd({ on: c.checked }));
         v.addEventListener('change', () => { const n = parseFloat(v.value.replace(',', '.')); if (Number.isFinite(n) && Math.abs(n) < 100) upd({ v: n }); else v.value = d.s.lv[i].v; });
@@ -142,11 +144,11 @@ function drawSheet() {
   const box = h('div'), groups = {};
   for (const [id, t] of Object.entries(TOOLS)) (groups[t.g] ??= []).push([id, t]);
   const c = D.can();
-  const s = sheet('Малювання', box, { tools: magnetBtn() });
+  const s = sheet(tr('Малювання'), box, { tools: magnetBtn() });
   for (const [g, ts] of Object.entries(groups)) box.append(h('h3', {}, g), h('div.tools', {}, ts.map(([id, t]) => h('button', { type: 'button', onclick: () => { s.shut(); D.start(id); } }, icon(id), h('span', {}, t.name)))));
-  if (c.count) box.append(h('h3', {}, 'Усі малюнки'),
-    toggle('Сховати', c.hidden, v => D.setHidden(v)),
-    h('button.row.red', { type: 'button', onclick: () => { s.shut(); D.removeAll(); toast('Малюнки видалено', 'Повернути', D.undo); } }, icon('trash'), h('span', {}, `Видалити всі (${c.count})`)));
+  if (c.count) box.append(h('h3', {}, tr('Усі малюнки')),
+    toggle(tr('Сховати'), c.hidden, v => D.setHidden(v)),
+    h('button.row.red', { type: 'button', onclick: () => { s.shut(); D.removeAll(); toast(tr('Малюнки видалено'), tr('Повернути'), D.undo); } }, icon('trash'), h('span', {}, tr('Видалити всі ({0})', c.count))));
 }
 
 // ----------------------------------------------------------------- шторки
@@ -159,31 +161,31 @@ function tfSheet() {
   const own = h('div');
   const paint = () => {
     const ts = customTfs();
-    own.replaceChildren(...(ts.length ? [h('h3', {}, 'Свої'), h('div.grid.own', {}, ts.map(t => h('div', {}, cell(t), btn('close', `Прибрати ${t.label}`, () => { removeTf(t.id); paint(); }))))] : []));
+    own.replaceChildren(...(ts.length ? [h('h3', {}, tr('Свої')), h('div.grid.own', {}, ts.map(t => h('div', {}, cell(t), btn('close', tr('Прибрати {0}', t.label), () => { removeTf(t.id); paint(); }))))] : []));
   };
   let unit = 'm';
-  const n = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', enterkeyhint: 'done', 'aria-label': 'Свій інтервал', placeholder: '45' });
-  const form = h('form.newtf', {}, n, segmented(Object.entries(UNITS).map(([k, u]) => [k, u.t]), unit, u => { unit = u; }, 'Одиниця'), h('button.main', { type: 'submit' }, 'Додати'));
+  const n = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', enterkeyhint: 'done', 'aria-label': tr('Свій інтервал'), placeholder: '45' });
+  const form = h('form.newtf', {}, n, segmented(Object.entries(UNITS).map(([k, u]) => [k, u.t]), unit, u => { unit = u; }, tr('Одиниця')), h('button.main', { type: 'submit' }, tr('Додати')));
   form.addEventListener('submit', e => {
     e.preventDefault();
     const t = addTf(/^\d+$/.test(n.value.trim()) ? +n.value : NaN, unit);
-    if (t) pick(t); else toast(`Від 1 до ${UNITS[unit].max} ${UNITS[unit].name}`);
+    if (t) pick(t); else toast(tr('Від 1 до {0} {1}', UNITS[unit].max, UNITS[unit].name));
   });
   paint();
-  const s = sheet('Таймфрейм', [...Object.entries(groups).map(([g, ts]) => [h('h3', {}, g), h('div.grid', {}, ts.map(cell))]).flat(), own, h('h3', {}, 'Свій інтервал'), form]);
+  const s = sheet(tr('Таймфрейм'), [...Object.entries(groups).map(([g, ts]) => [h('h3', {}, g), h('div.grid', {}, ts.map(cell))]).flat(), own, h('h3', {}, tr('Свій інтервал')), form]);
 }
 
 function indSheet() {
   const apply = () => { save('ind', ind); C.setIndicators(ind); };
   const box = h('div');
   for (const [id, d] of Object.entries(C.INDS)) {
-    const p = d.def && h('input.par', { type: 'text', inputmode: 'text', 'aria-label': `${d.name}: параметри`, title: 'Параметри через кому' });
+    const p = d.def && h('input.par', { type: 'text', inputmode: 'text', 'aria-label': tr('{0}: параметри', d.name), title: tr('Параметри через кому') });
     if (p) {
       p.value = (Array.isArray(ind[id]) ? ind[id] : d.def).join(', ');
       p.addEventListener('change', () => {
         const v = p.value.split(/[,;\s]+/).filter(Boolean).map(Number);
         const ok = v.length && v.every(n => n > 0 && n <= 1000) && (d.max ? v.length <= d.max && v.every(Number.isInteger) : v.length === d.def.length);
-        if (!ok) { p.value = (Array.isArray(ind[id]) ? ind[id] : d.def).join(', '); toast(d.max ? `До ${d.max} цілих чисел через кому` : `Потрібно чисел: ${d.def.length}`); return; }
+        if (!ok) { p.value = (Array.isArray(ind[id]) ? ind[id] : d.def).join(', '); toast(d.max ? tr('До {0} цілих чисел через кому', d.max) : tr('Потрібно чисел: {0}', d.def.length)); return; }
         if (ind[id]) { ind[id] = v; apply(); }
       });
     }
@@ -192,7 +194,7 @@ function indSheet() {
     c.addEventListener('change', () => { ind[id] = c.checked ? (p ? p.value.split(/[,;\s]+/).map(Number) : true) : false; apply(); });
     box.append(h('div.row.tog', {}, h('span', {}, d.name), h('span.sp'), p, c));
   }
-  sheet('Індикатори', box);
+  sheet(tr('Індикатори'), box);
 }
 
 /** Підпис поясу в кутку осей: на денних і довших свічках час завжди UTC. */
@@ -202,29 +204,29 @@ function zoneLabel() {
   $('#zone').textContent = view.tz === 'UTC' || tfOf(view.tf).ms >= 864e5 ? 'UTC' : view.tz === 'local' ? local : MARKETS.find(m => m.id === view.tz).name;
 }
 function timeSheet() {
-  const box = h('div'), wait = ms => { const m = Math.ceil(ms / 6e4), d = Math.floor(m / 1440), g = Math.floor((m % 1440) / 60); return d ? `${d}д ${g}г` : g ? `${g}г ${m % 60}хв` : `${m}хв`; };
+  const box = h('div'), wait = ms => { const m = Math.ceil(ms / 6e4), d = Math.floor(m / 1440), g = Math.floor((m % 1440) / 60); return d ? tr('{0}д {1}г', d, g) : g ? tr('{0}г {1}хв', g, m % 60) : tr('{0}хв', m); };
   const paint = () => {
-    const now = Date.now(), at = tz => new Intl.DateTimeFormat('uk', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+    const now = Date.now(), at = tz => new Intl.DateTimeFormat(locale, { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
     const line = (id, name, tz, note) => h('button.row' + (id === view.tz ? '.on' : ''), { type: 'button', 'aria-pressed': String(id === view.tz), onclick: () => { view.tz = id; saveView(); C.setZone(id); zoneLabel(); paint(); } },
       h('span', {}, name), note && h('small', {}, note), h('span.sp'), h('b', {}, at(tz)));
-    box.replaceChildren(line('UTC', 'UTC', 'UTC'), line('local', 'Місцевий', C.localZone()), ...MARKETS.map(m => line(m.id, m.name, m.id, `відкриття через ${wait(nextOpen(m, now) - now)}`)),
-      toggle('Відкриття ринків на графіку', view.mk, mk => { view.mk = mk; saveView(); C.setTags({ mk }); }));
+    box.replaceChildren(line('UTC', 'UTC', 'UTC'), line('local', tr('Місцевий'), C.localZone()), ...MARKETS.map(m => line(m.id, m.name, m.id, tr('відкриття через {0}', wait(nextOpen(m, now) - now)))),
+      toggle(tr('Відкриття ринків на графіку'), view.mk, mk => { view.mk = mk; saveView(); C.setTags({ mk }); }));
   };
   paint();
   const t = setInterval(paint, 15000);
-  sheet('Час', box, { onClose: () => clearInterval(t) });
+  sheet(tr('Час'), box, { onClose: () => clearInterval(t) });
 }
 
 function moreSheet() {
   const restyle = () => { saveView(); applyTheme(); };
   const s = sheet(info(C.cur.id ?? view.id).ticker, h('div', {},
-    h('button.row', { type: 'button', onclick: () => { s.shut(); L.addTo(C.cur.id ?? view.id); } }, icon('plus'), h('span', {}, 'Додати у список')),
-    h('div.fl', {}, h('span', {}, 'Вигляд'), segmented([['candle_solid', 'Свічки'], ['candle_up_stroke', 'Порожні'], ['ohlc', 'Бари'], ['area', 'Лінія']], view.type, t => { view.type = t; restyle(); }, 'Вигляд')),
+    h('button.row', { type: 'button', onclick: () => { s.shut(); L.addTo(C.cur.id ?? view.id); } }, icon('plus'), h('span', {}, tr('Додати у список'))),
+    h('div.fl', {}, h('span', {}, tr('Вигляд')), segmented([['candle_solid', tr('Свічки')], ['candle_up_stroke', tr('Порожні')], ['ohlc', tr('Бари')], ['area', tr('Лінія')]], view.type, t => { view.type = t; restyle(); }, tr('Вигляд'))),
     themeRow(() => { s.shut(); themeSheet(); }),
-    toggle('Логарифмічна шкала', view.log, v => { view.log = v; saveView(); C.setLog(v); }),
-    h('button.row', { type: 'button', onclick: () => { s.shut(); timeSheet(); } }, h('span', {}, 'Час і відкриття ринків'), h('span.sp'), h('b', {}, $('#zone').textContent), icon('down')),
-    toggle('High і Low на шкалі', view.hl, hl => { view.hl = hl; saveView(); C.setTags({ hl }); }),
-    toggle('MA на шкалі', view.ma, ma => { view.ma = ma; saveView(); C.setTags({ ma }); })));
+    toggle(tr('Логарифмічна шкала'), view.log, v => { view.log = v; saveView(); C.setLog(v); }),
+    h('button.row', { type: 'button', onclick: () => { s.shut(); timeSheet(); } }, h('span', {}, tr('Час і відкриття ринків')), h('span.sp'), h('b', {}, $('#zone').textContent), icon('down')),
+    toggle(tr('High і Low на шкалі'), view.hl, hl => { view.hl = hl; saveView(); C.setTags({ hl }); }),
+    toggle(tr('MA на шкалі'), view.ma, ma => { view.ma = ma; saveView(); C.setTags({ ma }); })));
 }
 
 // ------------------------------------------------------------------- меню
@@ -236,7 +238,7 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 
 async function exportData() {
   const many = profiles().length > 1;
-  const what = many ? await choose('Експорт', [['one', `Профіль «${profiles().find(p => p.on).name}»`], ['all', 'Усі профілі']]) : 'one';
+  const what = many ? await choose(tr('Експорт'), [['one', tr('Профіль «{0}»', profiles().find(p => p.on).name)], ['all', tr('Усі профілі')]]) : 'one';
   if (!what) return;
   const f = new File([JSON.stringify(dump(what === 'all'))], `trew-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) {
@@ -252,9 +254,9 @@ function importData() {
   i.addEventListener('change', async () => {
     i.remove();
     let got;
-    try { got = parse(await i.files[0].text()); } catch { return toast('Це не файл trew'); }
+    try { got = parse(await i.files[0].text()); } catch { return toast(tr('Це не файл trew')); }
     // типовий шлях нічого не затирає: файл стає окремим профілем
-    const how = got.length > 1 ? 'new' : await choose('Імпорт', [['new', 'Додати як новий профіль'], ['merge', `Долити у «${profiles().find(p => p.on).name}»`]]);
+    const how = got.length > 1 ? 'new' : await choose(tr('Імпорт'), [['new', tr('Додати як новий профіль')], ['merge', tr('Долити у «{0}»', profiles().find(p => p.on).name)]]);
     if (!how) return;
     if (how === 'merge') { if (merge(got[0].data)) location.reload(); return; }
     const ids = got.map(p => addProfile(p.name, p.data));
@@ -264,45 +266,46 @@ function importData() {
   i.click();
 }
 function profileSheet() {
-  const box = h('div'), s = sheet('Профілі', box);
+  const box = h('div'), s = sheet(tr('Профілі'), box);
   const swap = id => { useProfile(id); location.reload(); };
   const paint = () => box.replaceChildren(
     ...profiles().map((p, _, all) => h('div.row.li' + (p.on ? '.on' : ''), {},
       h('button.grow', { type: 'button', onclick: () => (p.on ? s.shut() : swap(p.id)) }, h('span', {}, p.name)),
-      btn('pencil', `Перейменувати «${p.name}»`, async () => { const n = await ask('Назва профілю', p.name); if (n) { renameProfile(p.id, n); paint(); menu(); } }),
-      all.length > 1 && btn('trash', `Видалити «${p.name}»`, async () => {
-        if (!await confirmSheet(`Видалити «${p.name}» з усіма списками й малюнками?`, 'Видалити')) return;
+      btn('pencil', tr('Перейменувати «{0}»', p.name), async () => { const n = await ask(tr('Назва профілю'), p.name); if (n) { renameProfile(p.id, n); paint(); menu(); } }),
+      all.length > 1 && btn('trash', tr('Видалити «{0}»', p.name), async () => {
+        if (!await confirmSheet(tr('Видалити «{0}» з усіма списками й малюнками?', p.name), tr('Видалити'))) return;
         removeProfile(p.id);
         if (p.on) swap(profiles()[0].id); else { paint(); menu(); }
       }))),
-    h('button.row.add', { type: 'button', onclick: async () => { const n = await ask('Новий профіль', '', 'Створити'); const id = n && addProfile(n); if (id) swap(id); } }, icon('plus'), h('span', {}, 'Створити порожній')),
-    h('button.row.add', { type: 'button', onclick: async () => { const n = await ask('Копія профілю', profiles().find(p => p.on).name, 'Створити'); const id = n && addProfile(n, contents()); if (id) swap(id); } }, icon('copy'), h('span', {}, 'Копія поточного')));
+    h('button.row.add', { type: 'button', onclick: async () => { const n = await ask(tr('Новий профіль'), '', tr('Створити')); const id = n && addProfile(n); if (id) swap(id); } }, icon('plus'), h('span', {}, tr('Створити порожній'))),
+    h('button.row.add', { type: 'button', onclick: async () => { const n = await ask(tr('Копія профілю'), profiles().find(p => p.on).name, tr('Створити')); const id = n && addProfile(n, contents()); if (id) swap(id); } }, icon('copy'), h('span', {}, tr('Копія поточного'))));
   paint();
 }
 function howInstall() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  sheet('Встановити як додаток', h('p.how', {}, ios ? 'У Safari натисни «Поділитися», далі «На початковий екран».' : 'У меню браузера вибери «Встановити додаток» або «Додати на головний екран».'));
+  sheet(tr('Встановити як додаток'), h('p.how', {}, ios ? tr('У Safari натисни «Поділитися», далі «На початковий екран».') : tr('У меню браузера вибери «Встановити додаток» або «Додати на головний екран».')));
 }
 function menu() {
-  $('#menu').replaceChildren(h('header.top', {}, h('b.ttl', {}, 'Меню')), h('div.scroll', {},
-    h('button.row', { type: 'button', onclick: profileSheet }, h('span', {}, 'Профіль'), h('span.sp'), h('b', {}, profiles().find(p => p.on).name), icon('down')),
+  $('#menu').replaceChildren(h('header.top', {}, h('b.ttl', {}, tr('Меню'))), h('div.scroll', {},
+    h('button.row', { type: 'button', onclick: profileSheet }, h('span', {}, tr('Профіль')), h('span.sp'), h('b', {}, profiles().find(p => p.on).name), icon('down')),
     themeRow(themeSheet),
-    h('button.row', { type: 'button', onclick: exportData }, h('span', {}, 'Експорт налаштувань')),
-    h('button.row', { type: 'button', onclick: importData }, h('span', {}, 'Імпорт налаштувань')),
-    !standalone && h('button.row', { type: 'button', onclick: async () => { if (installEvt) { installEvt.prompt(); } else howInstall(); } }, h('span', {}, 'Встановити як додаток'))));
+    h('div.fl', {}, h('span', {}, tr('Мова')), segmented([['en', 'English'], ['uk', 'Українська']], lang, v => { if (v !== lang && save('lang', v)) { sessionStorage.setItem('trew:tab', 'menu'); location.reload(); } }, tr('Мова'))),
+    h('button.row', { type: 'button', onclick: exportData }, h('span', {}, tr('Експорт налаштувань'))),
+    h('button.row', { type: 'button', onclick: importData }, h('span', {}, tr('Імпорт налаштувань'))),
+    !standalone && h('button.row', { type: 'button', onclick: async () => { if (installEvt) { installEvt.prompt(); } else howInstall(); } }, h('span', {}, tr('Встановити як додаток')))));
 }
 
 const themeName = m => (m === 'auto' ? (darkQ.matches ? 'dark' : 'light') : m);
-const themeRow = open => h('button.row', { type: 'button', onclick: open }, h('span', {}, 'Кольори'), h('span.sp'), h('b', {}, C.THEMES[themeMode]?.name ?? 'Як у системі'), icon('down'));
+const themeRow = open => h('button.row', { type: 'button', onclick: open }, h('span', {}, tr('Кольори')), h('span.sp'), h('b', {}, C.THEMES[themeMode]?.name ?? tr('Як у системі')), icon('down'));
 function themeSheet() {
   const box = h('div');
   const paint = () => box.replaceChildren(...['auto', ...Object.keys(C.THEMES)].map(m => {
     const t = C.THEMES[themeName(m)], w = t.wick, pic = h('span.pal', { style: `background:${t.bg}` });
     pic.innerHTML = `<svg viewBox="0 0 56 36" aria-hidden="true"><g stroke-width="1.5"><path stroke="${w ?? t.dn}" d="M17 5v26"/><path stroke="${w ?? t.up}" d="M39 5v26"/></g><path fill="${t.dn}" d="M13 10h8v16h-8z"/><path fill="${t.up}" d="M35 9h8v15h-8z"/></svg>`;
-    return h('button.row' + (m === themeMode ? '.on' : ''), { type: 'button', 'aria-pressed': String(m === themeMode), onclick: () => { themeMode = m; save('theme', m); applyTheme(); paint(); menu(); } }, pic, h('span', {}, C.THEMES[m]?.name ?? 'Як у системі'));
+    return h('button.row' + (m === themeMode ? '.on' : ''), { type: 'button', 'aria-pressed': String(m === themeMode), onclick: () => { themeMode = m; save('theme', m); applyTheme(); paint(); menu(); } }, pic, h('span', {}, C.THEMES[m]?.name ?? tr('Як у системі')));
   }));
   paint();
-  sheet('Кольори', box);
+  sheet(tr('Кольори'), box);
 }
 function applyTheme() {
   const name = themeName(themeMode);
@@ -314,7 +317,10 @@ function applyTheme() {
 // ------------------------------------------------------------------ старт
 
 function boot() {
-  setFullHandler(() => toast('Пам’ять браузера заповнена: останню зміну не збережено'));
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[aria-label]')) { el.setAttribute('aria-label', tr(el.getAttribute('aria-label'))); if (el.title) el.title = tr(el.title); }
+  $('#auto').textContent = tr('А');
+  setFullHandler(() => toast(tr('Пам’ять браузера заповнена: останню зміну не збережено')));
   const chart = C.create($('#chart'), hooks);
   D.init(chart, $('#host'), drawHooks);
   applyTheme();
@@ -324,11 +330,11 @@ function boot() {
   C.setIndicators(ind);
 
   $('#tools').append(
-    h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': 'Символ', onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
-    h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': 'Таймфрейм', onclick: tfSheet }, tfOf(view.tf).label),
+    h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
+    h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
     h('span.sp'),
-    btn('pencil', 'Малювання', () => (D.activeTool() ? D.stop() : drawSheet())), btn('fx', 'Індикатори', indSheet),
-    btn('undo', 'Скасувати дію', D.undo), btn('redo', 'Повернути дію', D.redo), btn('dots', 'Ще', moreSheet));
+    btn('pencil', tr('Малювання'), () => (D.activeTool() ? D.stop() : drawSheet())), btn('fx', tr('Індикатори'), indSheet),
+    btn('undo', tr('Скасувати дію'), D.undo), btn('redo', tr('Повернути дію'), D.redo), btn('dots', tr('Ще'), moreSheet));
   const [, , , draw, , un, re] = $('#tools').children;
   draw.id = 'b-draw'; un.id = 'b-undo'; re.id = 'b-redo';
   swipePick($('#b-sym'), () => {
@@ -339,7 +345,7 @@ function boot() {
     const now = tfOf(view.tf), all = allTfs(), ts = all.includes(now) ? all : [...all, now].sort((a, b) => a.ms - b.ms);
     return { items: ts.map(t => ({ id: t.id, label: t.label })), i: ts.indexOf(now) };
   }, id => C.show(C.cur.id ?? view.id, id));
-  $('nav').append(...[['lists', 'list', 'Списки'], ['chart', 'chart', 'Графік'], ['menu', 'menu', 'Меню']].map(([t, ic, name]) => h('button', { type: 'button', 'data-t': t, onclick: () => go(t) }, icon(ic), h('span', {}, name))));
+  $('nav').append(...[['lists', 'list', tr('Списки')], ['chart', 'chart', tr('Графік')], ['menu', 'menu', tr('Меню')]].map(([t, ic, name]) => h('button', { type: 'button', 'data-t': t, onclick: () => go(t) }, icon(ic), h('span', {}, name))));
 
   L.init($('#lists'), openSymbol);
   menu(); drawHooks.change();
