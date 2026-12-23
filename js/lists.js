@@ -203,7 +203,7 @@ export function addTo(id) {
 
 // ------------------------------------------------------------------ пошук
 
-const CHIPS = [[tr('Усі'), null], [tr('Binance ф’ючерси'), ['bf']], [tr('Binance спот'), ['bn']], ['Bybit', ['by', 'bs']], ['OKX', ['ok', 'os']]];
+const CHIPS = [[tr('Усі'), null], [tr('Binance ф’ючерси'), ['bf']], [tr('Binance спот'), ['bn']], ['Bybit', ['by', 'bs']], ['OKX', ['ok', 'os']], ['Bitstamp', ['bt']]];
 
 /** mode: 'open' — торкання відкриває графік; 'add' — додає у список. */
 export function search(mode) {

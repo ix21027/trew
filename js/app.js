@@ -356,7 +356,7 @@ function boot() {
     const now = tfOf(view.tf), all = allTfs(), ts = all.includes(now) ? all : [...all, now].sort((a, b) => a.ms - b.ms);
     return { items: ts.map(t => ({ id: t.id, label: t.label })), i: ts.indexOf(now) };
   }, id => C.show(C.cur.id ?? view.id, id));
-  $('nav').append(...[['lists', 'list', tr('Списки')], ['chart', 'chart', tr('Графік')], ['menu', 'menu', tr('Меню')]].map(([t, ic, name]) => h('button', { type: 'button', 'data-t': t, onclick: () => go(t) }, icon(ic), h('span', {}, name))));
+  $('nav').append(...[['menu', 'menu', tr('Меню')], ['chart', 'chart', tr('Графік')], ['lists', 'list', tr('Списки')]].map(([t, ic, name]) => h('button', { type: 'button', 'data-t': t, onclick: () => go(t) }, icon(ic), h('span', {}, name))));
 
   L.init($('#lists'), openSymbol);
   menu(); drawHooks.change();

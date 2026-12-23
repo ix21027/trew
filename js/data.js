@@ -61,9 +61,15 @@ const monday1 = y => { const j = jan1(y); return j + ((8 - new Date(j).getUTCDay
 function bucket(t, tf) {
   const day = Math.floor(t / DAY) * DAY, d = new Date(t), y = d.getUTCFullYear(), step = from => from + Math.floor((t - from) / tf.ms) * tf.ms;
   if (tf.base.ms < DAY) return step(day);
-  if (tf.base.id === '1D') return step(jan1(y));
-  if (tf.base.id === '1W') return step(monday1(y));
-  return Date.UTC(y, Math.floor(d.getUTCMonth() / tf.n) * tf.n, 1);
+  const unit = tf.unit ?? tf.base.id, months = tf.months ?? tf.n;
+  if (unit === '1D') return step(jan1(y));
+  if (unit === '1W') return step(monday1(y));
+  return Date.UTC(y, Math.floor(d.getUTCMonth() / months) * months, 1);
+}
+/** Bitstamp не віддає тижнів і місяців, тож для нього вони складаються з днів. */
+function feedTf(id, tf) {
+  const unit = (tf.base ?? tf).id;
+  return id.startsWith('bt:') && (unit === '1W' || unit === '1M') ? { ...tf, base: tfOf('1D'), n: Math.round(tf.ms / DAY), unit, months: tf.n ?? 1 } : tf;
 }
 /** Кінець свічки (для відліку до закриття). */
 export function barEnd(ts, tf) {
@@ -91,8 +97,9 @@ export const EX = {
   bs: { name: 'Bybit', kind: tr('спот'), perp: false, fam: 'by', alt: 'bn' },
   ok: { name: 'OKX', kind: tr('ф’ючерс'), perp: true, fam: 'ok', alt: 'bf' },
   os: { name: 'OKX', kind: tr('спот'), perp: false, fam: 'ok', alt: 'bn' },
+  bt: { name: 'Bitstamp', kind: tr('спот'), perp: false, fam: 'bt', alt: 'bn' },
 };
-const ID_RE = /^(bf|bn|by|bs|ok|os):[A-Z0-9\-_.一-鿿]{2,40}$/u;
+const ID_RE = /^(bf|bn|by|bs|ok|os|bt):[A-Z0-9\-_.一-鿿]{2,40}$/u;
 export const validId = id => typeof id === 'string' && ID_RE.test(id);
 
 // Біржові тикери нафти нічого не кажуть самі: назва для рядка й слова, за якими її шукають.
@@ -103,7 +110,7 @@ const QUOTES = /^(.+?)(USDT|USDC|FDUSD|TUSD|BUSD|USDE|USD1|USD|EUR|TRY|BRL|JPY|U
 export function info(id) {
   const ex = id.slice(0, 2), sym = id.slice(3), e = EX[ex];
   let base, quote;
-  if (e.fam === 'ok') [base, quote] = sym.split('-');
+  if (e.fam === 'ok' || e.fam === 'bt') [base, quote] = sym.split('-');
   else if (sym.endsWith('PERP')) [base, quote] = [sym.slice(0, -4), 'USDC'];
   else { const m = QUOTES.exec(sym); [base, quote] = m ? [m[1], m[2]] : [sym, '']; }
   return { id, ex, sym, base, quote, ticker: base + quote + (e.perp ? '.P' : ''), exName: e.name, kind: e.kind, oil: e.perp ? OIL[base] : undefined };
@@ -112,7 +119,7 @@ export function info(id) {
 /** Той самий інструмент на іншій біржі. */
 export function altId(id) {
   const s = info(id), ex = EX[s.ex].alt;
-  return `${ex}:${s.base}${s.quote || 'USDT'}`;
+  return `${ex}:${s.base}${!s.quote || (s.ex === 'bt' && s.quote === 'USD') ? 'USDT' : s.quote}`; // за долари на Binance не торгують
 }
 
 // ------------------------------------------------------------------ REST
@@ -125,7 +132,7 @@ async function getJson(url) {
   catch (e) { throw new FeedError(navigator.onLine === false ? 'offline' : 'network'); }
   if (!r.ok) {
     // 4xx від біржі на неіснуючий символ теж приходить сюди
-    throw new FeedError(r.status === 451 || r.status === 403 ? 'blocked' : r.status === 429 || r.status === 418 ? 'limit' : r.status === 400 ? 'symbol' : 'http');
+    throw new FeedError(r.status === 451 || r.status === 403 ? 'blocked' : r.status === 429 || r.status === 418 ? 'limit' : r.status === 400 || r.status === 404 ? 'symbol' : 'http');
   }
   return r.json();
 }
@@ -153,11 +160,19 @@ async function okGet(path) {
   return j.data;
 }
 
+const btSym = sym => sym.replace('-', '').toLowerCase();
+/** Свічки Bitstamp без обсягу теж приходять, тож пропусків нема. end у них включний і в секундах. */
+async function btGet(sym, step, limit, end) {
+  const j = await getJson(`https://www.bitstamp.net/api/v2/ohlc/${btSym(sym)}/?step=${step}&limit=${limit}` + (end ? `&end=${Math.floor((end - 1) / 1000)}` : ''));
+  if (!j.data) throw new FeedError('http');
+  return j.data.ohlc.map(k => [k.timestamp * 1000, k.open, k.high, k.low, k.close, k.volume]);
+}
+
 const decs = s => { const m = /\.(\d*?)0*$/.exec(s); return m ? m[1].length : 0; };
 const mk = (t, o, h, l, c, v) => ({ timestamp: +t, open: +o, high: +h, low: +l, close: +c, volume: +v });
 
 /** Свічки за зростанням часу; `end` — лише старші за цей час. */
-export const fetchBars = (id, tf, opt) => (tf.base ? fetchGlued(id, tf, opt) : fetchNative(id, tf, opt));
+export const fetchBars = (id, t, opt) => { const tf = feedTf(id, t); return tf.base ? fetchGlued(id, tf, opt) : fetchNative(id, tf, opt); };
 
 let tail = null; // малі свічки, з яких зараз складається остання велика
 const tailKey = (id, tf) => id + '|' + tf.id;
@@ -193,6 +208,9 @@ async function fetchNative(id, tf, { end = null, limit = 1000 } = {}) {
     full = limit;
     raw = await byGet(`/v5/market/kline?category=${ex === 'by' ? 'linear' : 'spot'}&symbol=${sym}&interval=${tf.by}&limit=${limit}` + (end ? `&end=${end - 1}` : ''));
     raw = raw.map(k => k.slice(0, 6)).reverse();
+  } else if (ex === 'bt') {
+    full = limit;
+    raw = await btGet(sym, tf.ms / 1000, limit, end);
   } else {
     full = Math.min(limit, 300);
     const q = `instId=${sym}&bar=${tf.ok}&limit=${full}` + (end ? `&after=${end}` : '');
@@ -231,6 +249,11 @@ export async function fetchQuote(id) {
     const [j] = await byGet(`/v5/market/tickers?category=${ex === 'by' ? 'linear' : 'spot'}&symbol=${sym}`);
     return { p: j.lastPrice, o: +j.prevPrice24h };
   }
+  if (ex === 'bt') { // тикер Bitstamp стороннім сторінкам закрито, доба чвертями години дає те саме
+    const k = await btGet(sym, 900, 97);
+    if (!k.length) throw new FeedError('symbol');
+    return { p: k.at(-1)[4], o: +k[0][1] };
+  }
   const [j] = await okGet('/api/v5/market/ticker?instId=' + sym);
   return { p: j.last, o: +j.open24h };
 }
@@ -262,9 +285,9 @@ class Sock {
     if (this.ws?.readyState !== 1) return;
     const add = [...this.subs.keys()].filter(c => !this.have.has(c));
     const del = [...this.have].filter(c => !this.subs.has(c));
-    // Bybit spot приймає не більше 10 каналів за одну команду
+    const size = this.proto.batch ?? 10; // Bybit spot приймає не більше 10 каналів за одну команду, Bitstamp — один
     for (const [list, on] of [[del, false], [add, true]])
-      for (let i = 0; i < list.length; i += 10) this.ws.send(JSON.stringify(this.proto.cmd(list.slice(i, i + 10), on)));
+      for (let i = 0; i < list.length; i += size) this.ws.send(JSON.stringify(this.proto.cmd(list.slice(i, i + size), on)));
     del.forEach(c => this.have.delete(c));
     add.forEach(c => this.have.add(c));
   }
@@ -330,6 +353,12 @@ const okProto = {
   route: m => m.arg && m.data && [m.arg.channel + '|' + m.arg.instId, m.data],
   ping: 'ping',
 };
+const btProto = {
+  batch: 1,
+  cmd: ([channel], on) => ({ event: on ? 'bts:subscribe' : 'bts:unsubscribe', data: { channel } }),
+  route: m => m.event === 'trade' && [m.channel, m.data],
+  ping: '{"event":"bts:heartbeat"}',
+};
 const S = {
   bn: new Sock(['wss://stream.binance.com/stream', 'wss://data-stream.binance.vision/stream'], bnProto),
   bf: new Sock(['wss://fstream.binance.com/market/stream'], bnProto),
@@ -337,11 +366,51 @@ const S = {
   bs: new Sock(['wss://stream.bybit.com/v5/public/spot'], byProto),
   okc: new Sock(['wss://ws.okx.com/ws/v5/business'], okProto),
   okt: new Sock(['wss://ws.okx.com/ws/v5/public'], okProto),
+  bt: new Sock(['wss://ws.bitstamp.net'], btProto),
 };
 export const reviveAll = () => Object.values(S).forEach(s => s.revive());
 export const onReconnect = fn => Object.values(S).forEach(s => s.onOpen(fn));
 
-export function subBars(id, tf, cb) {
+/**
+ * Живих свічок Bitstamp не шле, лише угоди: останню свічку ведемо самі й що 10 с звіряємо з біржею.
+ * Після сну чи обриву угод бракує, тому на застарілій свічці нічого не малюємо, доки не прийде звірена.
+ */
+function btBars(id, tf, cb) {
+  let bar = null, synced = 0, tried = 0, off = false, last = [];
+  const add = (t, p, v) => {
+    const at = Math.floor(t / tf.ms) * tf.ms;
+    if (at < bar.timestamp) return;
+    const b = at > bar.timestamp ? mk(at, p, p, p, p, 0) : bar;
+    bar = { ...b, high: Math.max(b.high, p), low: Math.min(b.low, p), close: p, volume: b.volume + v };
+  };
+  const sync = async () => {
+    const t0 = Date.now();
+    if (document.hidden || t0 - tried < 3000) return;
+    tried = t0;
+    try {
+      const { bars } = await fetchNative(id, tf, { limit: 2 }), k = bars.at(-1);
+      if (off || !k) return;
+      if (Date.now() - synced > 15000 || k.timestamp >= bar.timestamp) {
+        bar = k;
+        last.filter(x => x.at > t0 - 3000).forEach(x => add(x.t, x.p, 0)); // відповідь могла відстати від потоку: ціна свіжіша, обсяг — біржі
+      }
+      synced = Date.now();
+      bars.slice(0, -1).forEach(cb); cb(bar);
+    } catch { /* наступна звірка */ }
+  };
+  const stop = S.bt.sub('live_trades_' + btSym(info(id).sym), d => {
+    const x = { at: Date.now(), t: d.microtimestamp / 1000, p: +d.price_str, v: +d.amount_str };
+    last = [...last.filter(y => y.at > x.at - 10000), x];
+    if (x.at - synced > 15000) { sync(); return; }
+    add(x.t, x.p, x.v); cb(bar);
+  });
+  const timer = setInterval(sync, 10000);
+  sync();
+  return () => { off = true; clearInterval(timer); stop(); };
+}
+
+export function subBars(id, t, cb) {
+  const tf = feedTf(id, t);
   if (tf.base) {
     const key = tailKey(id, tf);
     return subBars(id, tf.base, k => {
@@ -355,6 +424,7 @@ export function subBars(id, tf, cb) {
   const { ex, sym } = info(id);
   if (ex === 'bn' || ex === 'bf') return S[ex].sub(`${sym.toLowerCase()}@kline_${tf.bn}`, ({ k }) => cb(mk(k.t, k.o, k.h, k.l, k.c, k.v)));
   if (ex === 'by' || ex === 'bs') return S[ex].sub(`kline.${tf.by}.${sym}`, d => d.forEach(k => cb(mk(k.start, k.open, k.high, k.low, k.close, k.volume))));
+  if (ex === 'bt') return btBars(id, tf, cb);
   return S.okc.sub(`candle${tf.ok}|${sym}`, d => d.forEach(k => cb(mk(k[0], k[1], k[2], k[3], k[4], k[6]))));
 }
 
@@ -369,6 +439,12 @@ export function subQuote(id, cb) {
       if (st.lastPrice && (d.lastPrice || d.prevPrice24h)) cb({ p: st.lastPrice, o: +st.prevPrice24h });
     });
   }
+  if (ex === 'bt') { // ціна — з угод, ціну добу тому перепитуємо раз на 5 хвилин
+    let o = 0, at = 0;
+    const day = () => { at = Date.now(); fetchQuote(id).then(q => { o = q.o; cb(q); }, () => { at -= 240e3; }); };
+    day();
+    return S.bt.sub('live_trades_' + btSym(sym), d => { if (Date.now() - at > 300e3) day(); if (o) cb({ p: d.price_str, o }); });
+  }
   return S.okt.sub('tickers|' + sym, ([d]) => cb({ p: d.last, o: +d.open24h }));
 }
 
@@ -382,6 +458,7 @@ const SOURCES = {
   bs: async () => (await byGet('/v5/market/tickers?category=spot')).map(s => [s.symbol, +s.turnover24h]),
   ok: async () => (await okGet('/api/v5/market/tickers?instType=SWAP')).map(s => [s.instId, +s.volCcy24h * +s.last]),
   os: async () => (await okGet('/api/v5/market/tickers?instType=SPOT')).map(s => [s.instId, +s.volCcy24h]),
+  bt: async () => (await getJson('https://www.bitstamp.net/api/v2/markets/')).filter(s => s.market_type === 'SPOT' && s.trading === 'Enabled').map(s => [`${s.base_currency}-${s.counter_currency}`, 0]),
 };
 let symbols = null, symJob = null;
 
@@ -409,6 +486,10 @@ export function loadSymbols(onPart) {
       put(ex, cache[ex].r);
       onPart?.(list);
     }));
+    // обсягів Bitstamp у переліку пар не дає: для порядку беремо соту частину найбільшого ринку тієї ж монети
+    const top = {};
+    for (const s of list) top[s.base] = Math.max(top[s.base] ?? 0, s.vol);
+    for (const s of list) if (s.id.startsWith('bt:') && USD.test(s.quote)) s.vol = Math.max(0, top[s.base] - 20);
     save('sym', cache);
     symbols.done = failed === 0;
     if (failed) symJob = null; // наступне відкриття пошуку спробує ще раз
