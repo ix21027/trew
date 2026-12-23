@@ -95,6 +95,9 @@ export const EX = {
 const ID_RE = /^(bf|bn|by|bs|ok|os):[A-Z0-9\-_.一-鿿]{2,40}$/u;
 export const validId = id => typeof id === 'string' && ID_RE.test(id);
 
+// Біржові тикери нафти нічого не кажуть самі: назва для рядка й слова, за якими її шукають.
+const OIL = { CL: { name: 'WTI', words: ['WTI', 'USOIL', 'OIL', 'CRUDE', 'НАФТА'] }, BZ: { name: 'Brent', words: ['BRENT', 'UKOIL', 'OIL', 'CRUDE', 'НАФТА'] } };
+
 const QUOTES = /^(.+?)(USDT|USDC|FDUSD|TUSD|BUSD|USDE|USD1|USD|EUR|TRY|BRL|JPY|UAH|BTC|ETH|BNB|DAI)$/;
 
 export function info(id) {
@@ -103,7 +106,7 @@ export function info(id) {
   if (e.fam === 'ok') [base, quote] = sym.split('-');
   else if (sym.endsWith('PERP')) [base, quote] = [sym.slice(0, -4), 'USDC'];
   else { const m = QUOTES.exec(sym); [base, quote] = m ? [m[1], m[2]] : [sym, '']; }
-  return { id, ex, sym, base, quote, ticker: base + quote + (e.perp ? '.P' : ''), exName: e.name, kind: e.kind };
+  return { id, ex, sym, base, quote, ticker: base + quote + (e.perp ? '.P' : ''), exName: e.name, kind: e.kind, oil: e.perp ? OIL[base] : undefined };
 }
 
 /** Той самий інструмент на іншій біржі. */
@@ -392,7 +395,7 @@ export function loadSymbols(onPart) {
       const id = `${ex}:${sym}`;
       if (!validId(id)) return;
       const s = info(id);
-      list.push({ id, ticker: s.ticker, base: s.base, quote: s.quote, vol: USD.test(s.quote) ? lv : 0 });
+      list.push({ id, ticker: s.ticker, base: s.base, quote: s.quote, words: s.oil?.words, vol: USD.test(s.quote) ? lv : 0 });
     });
     symbols = { list, done: false };
     await Promise.all(Object.entries(SOURCES).map(async ([ex, get]) => {
@@ -425,6 +428,7 @@ export function searchSymbols(list, q, exFilter) {
       else if (s.ticker === q || s.ticker === q + '.P' || s.base + s.quote === q) r = 400;
       else if (s.base.startsWith(q)) r = 120;
       else if (s.ticker.startsWith(q)) r = 110;
+      else if (q.length > 1 && s.words?.some(w => w.startsWith(q))) r = 290;
       else if (s.base.includes(q)) r = 20;
       else continue;
     }

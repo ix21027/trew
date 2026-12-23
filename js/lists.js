@@ -5,7 +5,7 @@ import { info, validId, subQuote, fetchQuote, loadSymbols, searchSymbols, EX } f
 import { h, btn, icon, sheet, ask, confirmSheet, toast } from './ui.js';
 import { badge } from './logos.js';
 
-const DEF = [{ id: 'l1', name: tr('Мій список'), items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
+const DEF = [{ id: 'l1', name: tr('Мій список'), items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:CLUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
 let lists, curId, root, open, editing = false, live = false;
 const quotes = load('quotes', {}); // останні ціни — щоб список не був порожній до першого тіку
 const subs = new Map(), rowsById = new Map();
@@ -108,7 +108,7 @@ export function mark(id) {
 function row(id) {
   const s = info(id), price = h('div.price', {}, '—'), chg = h('div.chg');
   const body = h('div.rb', { role: 'button', tabindex: '0' }, badge(id),
-    h('div.nm', {}, h('b', {}, s.ticker), h('small', {}, `${s.exName} · ${s.kind}`)), h('div.pr', {}, price, chg));
+    h('div.nm', {}, h('b', {}, s.ticker), h('small', {}, `${s.oil ? s.oil.name + ' · ' : ''}${s.exName} · ${s.kind}`)), h('div.pr', {}, price, chg));
   const del = () => { const l = cur(), i = l.items.indexOf(id); put(id, l.id, false); toast(tr('{0} прибрано', s.ticker), tr('Повернути'), () => { l.items.splice(i, 0, id); store(); render(); }); };
   const el = h('li', {},
     editing ? h('button.ib', { type: 'button', 'aria-label': tr('Прибрати {0}', s.ticker), onclick: del }, icon('minus')) : h('button.del', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: del }, icon('trash')),
@@ -222,7 +222,7 @@ export function search(mode) {
       b.addEventListener('click', e => { e.stopPropagation(); flip(); });
       const go = () => { if (mode === 'add') flip(); else { s.shut(); open(id); } };
       return h('li', {}, h('div.rb', { role: 'button', tabindex: '0', onclick: go, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) go(); } },
-        badge(id, true), h('div.nm', {}, h('b', {}, i.ticker), h('small', {}, `${i.base}${i.quote ? ' / ' + i.quote : ''}`)),
+        badge(id, true), h('div.nm', {}, h('b', {}, i.ticker), h('small', {}, `${i.oil ? i.oil.name + ' · ' : ''}${i.base}${i.quote ? ' / ' + i.quote : ''}`)),
         h('div.pr', {}, h('small', {}, i.exName), h('small', {}, EX[i.ex].kind)), b));
     }));
   };
