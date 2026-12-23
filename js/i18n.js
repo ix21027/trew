@@ -28,9 +28,12 @@ const EN = {
   '{0}: налаштування': '{0}: settings', 'Копія': 'Copy', 'Закріпити': 'Lock', 'Відкріпити': 'Unlock', 'Видалити': 'Delete', 'Заливка': 'Fill',
   'Продовжити праворуч': 'Extend right', 'Продовжити ліворуч': 'Extend left', 'Розвернути рівні': 'Reverse levels', 'Рівень {0}': 'Level {0}', 'Значення рівня': 'Level value', 'Змінити знак': 'Change sign',
   'Усі малюнки': 'All drawings', 'Сховати': 'Hide', 'Малюнки видалено': 'Drawings deleted', 'Повернути': 'Undo', 'Видалити всі ({0})': 'Delete all ({0})',
-  'Лінії': 'Lines', 'Фібоначчі': 'Fibonacci', 'Фігури': 'Shapes', 'Лінія тренду': 'Trend line', 'Промінь': 'Ray', 'Пряма': 'Extended line', 'Горизонтальна лінія': 'Horizontal line', 'Горизонтальний промінь': 'Horizontal ray',
+  'Лінії': 'Lines', 'Фібоначчі й Ганн': 'Fibonacci and Gann', 'Обсяг і вимір': 'Volume and measure', 'Фігури': 'Shapes', 'Лінія тренду': 'Trend line', 'Промінь': 'Ray', 'Пряма': 'Extended line', 'Горизонтальна лінія': 'Horizontal line', 'Горизонтальний промінь': 'Horizontal ray',
   'Вертикальна лінія': 'Vertical line', 'Паралельний канал': 'Parallel channel', 'Корекція Фібоначчі': 'Fib retracement', 'Розширення Фібоначчі': 'Fib extension', 'Прямокутник': 'Rectangle', 'Коло': 'Ellipse',
   'Трикутник': 'Triangle', 'Стрілка': 'Arrow', 'Пензель': 'Brush', 'Текст': 'Text',
+  'Вила Ендрюса': 'Pitchfork', 'Коробка Ганна': 'Gann box', 'Обсяг за ціною (POC)': 'Fixed range volume profile', 'VWAP від точки': 'Anchored VWAP', 'Довга позиція': 'Long position', 'Коротка позиція': 'Short position', 'Вимір ціни й часу': 'Price and date range',
+  'Рівні': 'Levels', 'Рівні ціни': 'Price levels', 'Рівні часу': 'Time levels', 'Кути': 'Angles', 'Рядків': 'Rows', 'Продовжити POC праворуч': 'Extend POC right', 'Межі зони вартості': 'Value area lines',
+  'Ціль': 'Target', 'Стоп': 'Stop', 'Вхід': 'Entry', '{0} св.': '{0} bars', 'Обс.': 'Vol',
   // графік
   'Символ': 'Symbol', 'Скасувати дію': 'Undo', 'Повернути дію': 'Redo', 'Ще': 'More', 'Автоматична шкала': 'Auto scale', 'А': 'A', 'Додати у список': 'Add to watchlist',
   'Вигляд': 'Style', 'Свічки': 'Candles', 'Порожні': 'Hollow', 'Бари': 'Bars', 'Логарифмічна шкала': 'Logarithmic scale', 'High і Low на шкалі': 'High and Low on the scale', 'MA на шкалі': 'MA on the scale',

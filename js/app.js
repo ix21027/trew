@@ -101,15 +101,26 @@ function selBar(d) {
   const T = TOOLS[d.tool], dot = h('button.ib.dot', { type: 'button', 'aria-label': tr('Колір'), title: tr('Колір'), onclick: () => styleSheet(d) }, h('i', { style: `background:${d.s.c}` }));
   const w = h('button.ib', { type: 'button', 'aria-label': tr('Товщина'), title: tr('Товщина'), onclick: () => D.restyle({ w: (d.s.w % 4) + 1 }) }, h('b', {}, `${d.s.w}px`));
   const st = h('button.ib', { type: 'button', 'aria-label': tr('Вигляд лінії'), title: tr('Вигляд лінії'), onclick: () => D.restyle({ d: (d.s.d + 1) % 3 }) }, sample(d.s.d));
-  const isFib = d.tool.startsWith('fib');
   el.replaceChildren(...[
-    !isFib && dot, w, d.tool !== 'text' && st, btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
+    !T.lv && !T.fixed && dot, !T.plain && w, d.tool !== 'text' && !T.plain && st, !T.plain && btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
     btn('copy', tr('Копія'), D.clone), btn(d.lock ? 'lock' : 'unlock', d.lock ? tr('Відкріпити') : tr('Закріпити'), D.toggleLock, d.lock ? '.on' : ''), btn('trash', tr('Видалити'), () => D.remove()),
   ].filter(Boolean));
 }
 
+/** Редактор рівнів: галочка, значення, знак. */
+const levels = (d, key) => h('div.lv', {}, d.s[key].map((l, i) => {
+  const now = () => d.s[key][i], upd = patch => D.restyle({ [key]: d.s[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Значення рівня') });
+  c.checked = l.on; v.value = l.v;
+  c.addEventListener('change', () => upd({ on: c.checked }));
+  v.addEventListener('change', () => { const n = parseFloat(v.value.replace(',', '.').replace(/[−–—]/, '-')); if (Number.isFinite(n) && Math.abs(n) < 100) upd({ v: n }); v.value = now().v; });
+  // на цифровій клавіатурі айфона мінуса немає
+  const sign = h('button', { type: 'button', 'aria-label': tr('Змінити знак'), title: tr('Змінити знак'), onclick: e => { e.preventDefault(); v.dispatchEvent(new Event('change')); if (now().v) upd({ v: -now().v }); v.value = now().v; } }, '±');
+  return h('label', {}, c, h('i', { style: `background:${l.c}` }), v, sign);
+}));
+
 function styleSheet(d) {
-  const T = TOOLS[d.tool], isFib = d.tool.startsWith('fib'), box = h('div.form');
+  const T = TOOLS[d.tool], box = h('div.form');
   const swatches = h('div.sw', { role: 'group', 'aria-label': tr('Колір') });
   const paintSw = () => swatches.replaceChildren(...COLORS.map(c => h('button' + (c === d.s.c ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { D.restyle({ c }); paintSw(); } })));
   if (d.tool === 'text') {
@@ -118,27 +129,14 @@ function styleSheet(d) {
     t.addEventListener('input', () => { if (t.value.trim()) D.restyle({ text: t.value }); });
     box.append(t);
   }
-  if (!isFib) { paintSw(); box.append(swatches); }
+  if (!T.lv && !T.fixed) { paintSw(); box.append(swatches); }
   box.append(h('div.fl', {}, h('span', {}, d.tool === 'text' ? tr('Розмір') : tr('Товщина')), segmented([1, 2, 3, 4].map(n => [n, String(n)]), d.s.w, w => D.restyle({ w }), tr('Товщина'))));
   if (d.tool !== 'text') box.append(h('div.fl', {}, h('span', {}, tr('Лінія')), segmented([[0, tr('Суцільна')], [1, tr('Штрих')], [2, tr('Крапки')]], d.s.d, v => D.restyle({ d: v }), tr('Лінія'))));
   if (T.fill) box.append(toggle(tr('Заливка'), !!d.s.fill, fill => D.restyle({ fill })));
-  if (isFib) {
-    box.append(
-      toggle(tr('Лінія тренду'), d.s.trend !== false, trend => D.restyle({ trend })),
-      toggle(tr('Продовжити праворуч'), !!d.s.right, right => D.restyle({ right })),
-      toggle(tr('Продовжити ліворуч'), !!d.s.left, left => D.restyle({ left })),
-      toggle(tr('Розвернути рівні'), !!d.s.rev, rev => D.restyle({ rev })),
-      h('div.lv', {}, d.s.lv.map((l, i) => {
-        const upd = patch => D.restyle({ lv: d.s.lv.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-        const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Значення рівня') });
-        c.checked = l.on; v.value = l.v;
-        c.addEventListener('change', () => upd({ on: c.checked }));
-        v.addEventListener('change', () => { const n = parseFloat(v.value.replace(',', '.').replace(/[−–—]/, '-')); if (Number.isFinite(n) && Math.abs(n) < 100) upd({ v: n }); v.value = d.s.lv[i].v; });
-        // на цифровій клавіатурі айфона мінуса немає
-        const sign = h('button', { type: 'button', 'aria-label': tr('Змінити знак'), title: tr('Змінити знак'), onclick: e => { e.preventDefault(); v.dispatchEvent(new Event('change')); if (d.s.lv[i].v) upd({ v: -d.s.lv[i].v }); v.value = d.s.lv[i].v; } }, '±');
-        return h('label', {}, c, h('i', { style: `background:${l.c}` }), v, sign);
-      })));
-  }
+  if (T.rows) box.append(h('div.fl', {}, h('span', {}, tr('Рядків')), segmented(T.rows.map(n => [n, String(n)]), d.s.rows, rows => D.restyle({ rows }), tr('Рядків'))));
+  for (const [k, name] of T.opts ?? []) box.append(toggle(name, !!d.s[k], v => D.restyle({ [k]: v })));
+  const sets = Object.entries(T.lv ?? {});
+  for (const [k, name] of sets) box.append(...(sets.length > 1 ? [h('h3', {}, name)] : []), levels(d, k));
   sheet(T.name, box);
 }
 
@@ -360,7 +358,19 @@ function boot() {
   // «А» повертає автошкалу; видно лише коли ціну зсунули руками
   $('#auto').addEventListener('click', () => { C.autoScale(); $('#auto').hidden = true; });
   for (const ev of ['pointerup', 'pointercancel', 'dblclick']) $('#host').addEventListener(ev, () => setTimeout(() => { $('#auto').hidden = C.isAuto(); }, 60));
+  // клавіатура телефона: якщо піти в інший додаток, не закривши її, сторінка лишається піднятою й після повернення
+  const settle = () => {
+    if (document.activeElement?.matches('input')) return;
+    const el = document.documentElement;
+    if (!el.scrollTop && !scrollY && !visualViewport?.offsetTop) return;
+    el.style.height = 'calc(100% + 1px)'; scrollTo(0, 1); // нульовий зсув браузер пропускає, тому рухаємо на піксель і назад
+    requestAnimationFrame(() => { scrollTo(0, 0); el.style.height = ''; });
+  };
+  const settleSoon = () => [0, 120, 500].forEach(ms => setTimeout(settle, ms));
+  addEventListener('focusout', settleSoon); addEventListener('pageshow', settleSoon);
+  visualViewport?.addEventListener('resize', settleSoon);
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) document.activeElement?.matches('input') && document.activeElement.blur(); else settleSoon();
     go(tab);
     if (!document.hidden) { reviveAll(); C.catchUp(); }
   });

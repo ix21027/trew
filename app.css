@@ -151,7 +151,7 @@ h3 { margin: 14px 16px 8px; font-size: 12px; font-weight: 600; color: var(--mute
 .lv [type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; flex: none; }
 .lv i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .lv input[type=text] { flex: 1; height: 40px; }
-.lv button { width: 38px; height: 40px; flex: none; border-radius: 8px; background: var(--panel); font-size: 17px; }
+.lv button { width: 38px; height: 40px; flex: none; border-radius: 8px; border: 1px solid var(--line); font-size: 17px; }
 .sbox { position: sticky; top: 0; z-index: 2; padding: 4px 16px 8px; background: var(--bg); }
 .sbox .i { position: absolute; left: 24px; top: 12px; color: var(--muted); pointer-events: none; }
 .sbox input { width: 100%; padding-left: 42px; appearance: none; }

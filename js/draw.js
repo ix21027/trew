@@ -2,7 +2,9 @@
 import { load, save } from './store.js';
 import { TOOLS, COARSE, defaults } from './tools.js';
 import { h } from './ui.js';
-import { ink, drawColor } from './chart.js';
+import { ink, drawColor, cur, ends, onColor } from './chart.js';
+import { barEnd, tfOf, fetchRange } from './data.js';
+import { tr } from './i18n.js';
 
 const K = window.klinecharts, PANE = 'candle_pane', DRAFT = '__draft';
 let chart, layer, on, key = null;
@@ -11,7 +13,7 @@ let magnet = load('magnet', 'weak'); // off | weak | strong
 const items = new Map();
 let undoS = [], redoS = [], lastJson = '[]', clicked = false;
 
-const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v), ink });
+const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v), ink, on: onColor, ...ends(), range: rangeOf, vwap: vwapOf, span: spanOf });
 export const fmtPrice = v => {
   const p = chart.getSymbol()?.pricePrecision ?? 2;
   return v.toFixed(p).replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
@@ -70,6 +72,65 @@ export function pick(x, y, snap = true) {
   return out;
 }
 
+// ------------------------------------------------------- обсяг за проміжок
+
+// Дрібні свічки проміжків: ключ — символ і межі. Живий проміжок (правий край — ще незакрита свічка) оновлюємо раз на хвилину.
+const fine = new Map(), waits = new Map();
+function small(d, from, to) {
+  const id = `${key}|${from}|${to}`, got = fine.get(id), live = to > Date.now();
+  if (d.id !== DRAFT && !got?.busy && (!got || (got.at < Date.now() - (got.bars ? 60e3 : 15e3) && (live || !got.bars)))) {
+    const w = waits.get(d.id);
+    if (w?.id !== id) { // поки фігуру тягнуть, межі міняються — чекаємо, доки стануть
+      clearTimeout(w?.timer);
+      waits.set(d.id, { id, timer: setTimeout(async () => {
+        waits.delete(d.id);
+        const sym = key, slot = { ...got, busy: true, at: Date.now() };
+        fine.set(id, slot);
+        try { slot.bars = (await fetchRange(sym, from, to)).bars; } catch { /* лишаються свічки з екрана */ }
+        slot.busy = false; slot.at = Date.now();
+        if (fine.size > 40) fine.delete(fine.keys().next().value);
+        if (key === sym && items.get(d.id) === d) paint(d);
+      }, 350) });
+    }
+  }
+  return got?.bars ?? null;
+}
+const between = (from, to) => chart.getDataList().filter(k => k.timestamp >= from && k.timestamp < to);
+
+/** Межі й свічки профілю. Правий край — кінець свічки того таймфрейму, на якому точку поставили. */
+function rangeOf(d) {
+  const [a, b] = d.pts.map(p => p.t).sort((x, y) => x - y), to = barEnd(b, tfOf(d.s.tf ?? cur.tf.id)), half = chart.getBarSpace().bar / 2;
+  const x0 = px({ t: a }).x - half, x1 = px({ t: to }).x - half;
+  return { x0, x1: Math.max(x1, x0 + 2), bars: small(d, a, to) ?? between(a, to) };
+}
+function vwapOf(d) {
+  const list = chart.getDataList(), from = d.pts[0].t;
+  if (!list.length || from > list.at(-1).timestamp) return null;
+  let pv = 0, vol = 0;
+  const add = k => { pv += ((k.high + k.low + k.close) / 3) * k.volume; vol += k.volume; };
+  if (list[0].timestamp > from) { // початок ще не завантажений у графік
+    const old = small(d, from, list[0].timestamp);
+    if (!old) return null;
+    old.forEach(add);
+  }
+  const { from: a, to: b } = chart.getVisibleRange(), pts = [];
+  list.forEach((k, i) => { if (k.timestamp < from) return; add(k); if (vol && i >= a - 1 && i <= b + 1) pts.push({ dataIndex: i, value: pv / vol }); });
+  return pts.length ? chart.convertToPixel(pts, { paneId: PANE }) : null;
+}
+function spanOf(d) {
+  const [a, b] = d.pts.map(p => p.t).sort((x, y) => x - y), n = Math.round(Math.abs(px({ t: b }).x - px({ t: a }).x) / chart.getBarSpace().bar), m = Math.round((b - a) / 60e3), g = Math.floor(m / 60), days = Math.floor(g / 24);
+  const time = days ? tr('{0}д {1}г', days, g % 24) : g ? tr('{0}г {1}хв', g, m % 60) : tr('{0}хв', m), list = chart.getDataList();
+  const vol = list.length && list[0].timestamp <= a ? between(a, barEnd(b, cur.tf)).reduce((s, k) => s + k.volume, 0) : 0;
+  return tr('{0} св.', n) + ` · ${time}` + (vol ? ` · ${tr('Обс.')} ${vol >= 1e6 ? (vol / 1e6).toFixed(2) + 'M' : vol >= 1e3 ? (vol / 1e3).toFixed(2) + 'K' : vol.toFixed(2)}` : '');
+}
+/** Після постановки чи перетягування: профіль запам’ятовує таймфрейм країв, якір VWAP сідає на середню ціну своєї свічки. */
+const stamp = d => {
+  if (TOOLS[d.tool].range) d.s.tf = cur.tf.id;
+  if (!TOOLS[d.tool].onBar) return;
+  const p = d.pts[0], k = chart.getDataList().findLast(k => k.timestamp <= p.t);
+  if (k) { p.v = (k.high + k.low + k.close) / 3; if (items.get(d.id) === d) paint(d); }
+};
+
 // --------------------------------------------------------- стан і запис
 
 const list = () => [...items.values()].filter(d => d.id !== DRAFT);
@@ -99,7 +160,7 @@ function put(d) {
       }
       d.pts = e.overlay.points.map(p => ({ t: p.timestamp, v: p.value }));
     },
-    onPressedMoveEnd: commit,
+    onPressedMoveEnd: () => { stamp(d); commit(); },
   });
 }
 function wipe() {
@@ -109,7 +170,7 @@ function wipe() {
 const paint = d => chart.overrideOverlay({ id: d.id, points: toPoints(d), lock: locked(d), visible: !hidden || d.id === DRAFT });
 
 const okPoint = p => Number.isFinite(p?.t) && Number.isFinite(p?.v);
-const okItem = d => d && TOOLS[d.tool] && Array.isArray(d.pts) && d.pts.every(okPoint) && d.pts.length >= (TOOLS[d.tool].free ? 2 : TOOLS[d.tool].n) && /^#[0-9a-f]{6}$/i.test(d.s?.c ?? '');
+const okItem = d => d && TOOLS[d.tool] && Array.isArray(d.pts) && d.pts.every(okPoint) && d.pts.length >= (TOOLS[d.tool].free ? 2 : TOOLS[d.tool].expand ? 3 : TOOLS[d.tool].n) && /^#[0-9a-f]{6}$/i.test(d.s?.c ?? '');
 
 export function open(symbolId) {
   stop(); select(null); wipe();
@@ -167,7 +228,7 @@ export function restyle(patch) {
   const d = selected(); if (!d) return;
   Object.assign(d.s, patch);
   paint(d); commit();
-  const { text, ...keep } = d.s;
+  const { text, tf, ...keep } = d.s;
   save('styles', { ...load('styles', {}), [d.tool]: keep }); // наступна така фігура — з тим самим виглядом
   on.select(d);
 }
@@ -185,6 +246,7 @@ const newId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).s
 function handlesOf(d) {
   const T = TOOLS[d.tool];
   if (T.free) return [];
+  if (T.handles) return T.handles;
   const base = d.pts.map((_, i) => ({ get: p => p[i], set: (p, q) => { p[i].t = q.t; p[i].v = q.v; } }));
   if (T.only) base[0].set = (p, q) => { p[0][T.only] = q[T.only]; };
   return base.concat(T.extra ?? []);
@@ -213,7 +275,7 @@ function addHandles(d) {
       paint(d);
       aim(q);
     });
-    const end = () => { if (off) { off = null; el.classList.remove('on'); aim(null); commit(); } };
+    const end = () => { if (off) { off = null; el.classList.remove('on'); aim(null); stamp(d); commit(); } };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
     layer.append(el);
@@ -277,7 +339,7 @@ function stepBack() {
 }
 const styleFor = t => {
   const saved = load('styles', {})[t];
-  return structuredClone({ ...defaults(t), c: drawColor(), ...saved });
+  return structuredClone({ ...defaults(t), ...(TOOLS[t].color ? {} : { c: drawColor() }), ...saved });
 };
 
 function moveTo(x, y) {
@@ -304,12 +366,16 @@ function dropPoint() {
   on.change();
 }
 async function finish(pts) {
-  const t = tool, s = styleFor(t);
+  const t = tool, s = styleFor(t), b = box();
   pts = pts.map(p => ({ ...p }));
+  if (TOOLS[t].expand) pts = TOOLS[t].expand(pts[0], (dx, dy) => { // решту точок ставимо від першої: dx у пікселях, dy — частка висоти
+    const q = chart.convertFromPixel([{ x: px(pts[0]).x + dx, y: Math.max(4, Math.min(b.height - 4, px(pts[0]).y + dy * b.height)) }], { paneId: PANE })[0];
+    return { t: dx ? q.timestamp : pts[0].t, v: q.value };
+  });
   stop();
   if (t === 'text') { s.text = await on.askText(''); if (!s.text) return; }
   const d = { id: newId(), tool: t, pts, s };
-  put(d); commit(); select(d.id);
+  stamp(d); put(d); commit(); select(d.id);
 }
 
 function bindLayer() {

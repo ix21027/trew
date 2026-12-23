@@ -1,6 +1,8 @@
 // Геометрія інструментів: з точок (px) робить фігури для графіка.
 import { tr } from './i18n.js';
 
+import { profile } from './profile.js';
+
 const K = window.klinecharts;
 export const COARSE = matchMedia('(pointer:coarse)').matches;
 const TOL = COARSE ? 12 : 5;
@@ -77,6 +79,118 @@ export function fibPrice(tool, pts, s, lv) {
   return a + (b - a) * lv;
 }
 
+const box2 = (x0, y0, x1, y1, color, quiet) => ({
+  type: 'rect', ignoreEvent: !!quiet, attrs: { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) },
+  styles: { style: 'fill', color, borderSize: 0 },
+});
+/** Підпис на кольоровій плашці, що не вилазить за край графіка. */
+const tag = (e, x, y, text, color, align = 'center', baseline = 'middle') => {
+  const w = text.length * 6.3 + 12, l = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x, at = Math.max(2, Math.min(e.w - w - 2, l));
+  return { type: 'text', ignoreEvent: true, attrs: { x: at, y, text, align: 'left', baseline }, styles: { style: 'fill', color: e.on(color), size: 11, family: FONT, weight: 'normal', borderSize: 0, borderRadius: 3, backgroundColor: color, paddingLeft: 6, paddingRight: 6, paddingTop: 3, paddingBottom: 3 } };
+};
+const pct = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%`;
+
+const GANN = [[0, '#787b86'], [0.25, '#ff9800'], [0.382, '#00bcd4'], [0.5, '#4caf50'], [0.618, '#089981'], [0.75, '#2962ff'], [1, '#787b86']].map(([v, c]) => ({ v, c, on: true }));
+
+/** Коробка Ганна: рівні ціни від першої точки до другої та рівні часу так само. */
+function gann(c, m, e) {
+  if (c.length < 2) return [];
+  const s = m.s, [a, b] = c, [p, q] = m.pts, X = v => a.x + (b.x - a.x) * v, val = v => (s.rev ? q.v + (p.v - q.v) * v : p.v + (q.v - p.v) * v), xl = Math.min(a.x, b.x), top = Math.min(a.y, b.y), low = Math.max(a.y, b.y), xr = Math.max(a.x, b.x);
+  const pr = s.lv.filter(l => l.on).map(l => ({ ...l, c: e.ink(l.c), y: e.y(val(l.v)) })).sort((i, j) => i.v - j.v), tm = s.tl.filter(l => l.on).map(l => ({ ...l, c: e.ink(l.c), x: X(l.v) })).sort((i, j) => i.v - j.v);
+  const out = [], segs = [];
+  if (s.fill) {
+    for (let i = 1; i < pr.length; i++) out.push(box2(a.x, pr[i - 1].y, b.x, pr[i].y, rgba(pr[i].c, 0.09), true));
+    for (let i = 1; i < tm.length; i++) out.push(box2(tm[i - 1].x, a.y, tm[i].x, b.y, rgba(tm[i].c, 0.09), true));
+  }
+  let last = null;
+  for (const l of pr) {
+    const g = [{ x: a.x, y: l.y }, { x: b.x, y: l.y }];
+    out.push(line(g, { ...s, c: l.c })); segs.push(g);
+    if (last === null || Math.abs(last - l.y) >= 12) { out.push(xl > 34 ? label(xl - 5, l.y, String(l.v), l.c, 'right') : label(xl + 4, l.y - 2, String(l.v), l.c, 'left', 'bottom')); last = l.y; }
+  }
+  last = null;
+  for (const l of tm) {
+    const g = [{ x: l.x, y: a.y }, { x: l.x, y: b.y }];
+    out.push(line(g, { ...s, c: l.c })); segs.push(g);
+    if (last === null || Math.abs(last - l.x) >= 26) { out.push(label(l.x, low + 4 > e.h - 14 ? top - 4 : low + 4, String(l.v), l.c, 'center', low + 4 > e.h - 14 ? 'bottom' : 'top')); last = l.x; }
+  }
+  if (s.angles) for (const l of pr) if (l.v > 0 && l.v <= 1) for (const to of [{ x: b.x, y: a.y + (b.y - a.y) * l.v }, ...(l.v < 1 ? [{ x: X(l.v), y: b.y }] : [])]) out.push(line([a, to], { ...s, c: l.c, w: 1, d: 1 }));
+  return [...out, hit(segs)];
+}
+
+/** Обсяг за проміжок: рядки всередині рамки, зона вартості яскравіша, лінія POC з ціною. */
+function vprofile(c, m, e) {
+  if (c.length < 2) return [];
+  const s = m.s, { x0, x1, bars } = e.range(m), p = profile(bars, s.rows), ys = c.map(q => q.y);
+  if (!p) return [line([{ x: x0, y: Math.min(...ys) }, { x: x1, y: Math.min(...ys) }, { x: x1, y: Math.max(...ys) }, { x: x0, y: Math.max(...ys) }, { x: x0, y: Math.min(...ys) }], { c: s.c, w: 1, d: 1 })];
+  const full = Math.max(8, (x1 - x0) * 0.6), top = e.y(p.lo + p.step * p.n), low = e.y(p.lo), out = [box2(x0, top, x1, low, rgba(e.up, 0.05), false)];
+  for (let i = 0; i < p.n; i++) {
+    const y1 = e.y(p.lo + i * p.step), y0 = e.y(p.lo + (i + 1) * p.step), gap = y1 - y0 > 3 ? 1 : 0, k = i >= p.va[0] && i <= p.va[1] ? 0.75 : 0.32, u = full * p.up[i] / p.max, d = full * p.dn[i] / p.max;
+    if (u > 0) out.push(box2(x0, y0, x0 + u, y1 - gap, rgba(e.up, k), true));
+    if (d > 0) out.push(box2(x0 + u, y0, x0 + u + d, y1 - gap, rgba(e.dn, k), true));
+  }
+  const col = e.ink(s.c), y = e.y(p.price), xe = s.ext ? Math.max(e.w, x1) : x1, poc = [{ x: x0, y }, { x: xe, y }];
+  if (s.va) for (const [v, t, up] of [[p.vah, 'VAH', 1], [p.val, 'VAL', 0]]) { const yy = e.y(v); out.push(line([{ x: x0, y: yy }, { x: xe, y: yy }], { c: col, w: 1, d: 1 }), label(Math.min(xe, e.w) - 4, yy + (up ? -3 : 3), `${t} ${e.fmt(v)}`, col, 'right', up ? 'bottom' : 'top')); }
+  out.push(line(poc, s, { color: col }), s.ext ? tag(e, e.w - 2, y, `POC ${e.fmt(p.price)}`, col, 'right') : tag(e, x1 + 3, y, `POC ${e.fmt(p.price)}`, col, 'left'));
+  return [...out, hit([poc, [{ x: x0, y: top }, { x: x0, y: low }], [{ x: x1, y: top }, { x: x1, y: low }]])];
+}
+
+/** Середня ціна, зважена за обсягом, від вибраної свічки. */
+function avwap(c, m, e) {
+  const v = e.vwap(m);
+  if (!v || v.length < 2) return [{ type: 'ell', attrs: { x: c[0].x, y: c[0].y, rx: 4, ry: 4 }, styles: { color: m.s.c, size: 2, dash: [], fill: null } }];
+  return [line(v, m.s), hit(v.slice(1).map((p, i) => [v[i], p]))];
+}
+
+/** Лонг і шорт: точки — вхід, ціль (і правий край), стоп. */
+function position(c, m, e) {
+  if (c.length < 3) return [];
+  const [p, t, s] = m.pts, x0 = c[0].x, x1 = c[1].x, mid = (x0 + x1) / 2, up = t.v >= p.v, G = '#089981', R = '#f23645';
+  const win = Math.abs(t.v - p.v), loss = Math.abs(s.v - p.v), above = up ? 'bottom' : 'top', below = up ? 'top' : 'bottom', d = up ? -4 : 4;
+  return [
+    box2(x0, c[0].y, x1, c[1].y, rgba(G, 0.2)), box2(x0, c[0].y, x1, c[2].y, rgba(R, 0.2)),
+    line([{ x: x0, y: c[0].y }, { x: x1, y: c[0].y }], { c: e.ink('#787b86'), w: m.s.w, d: m.s.d }),
+    tag(e, mid, c[1].y + d, `${tr('Ціль')} ${e.fmt(t.v)} (${pct((t.v / p.v - 1) * 100)})`, G, 'center', above),
+    tag(e, mid, c[2].y - d, `${tr('Стоп')} ${e.fmt(s.v)} (${pct((s.v / p.v - 1) * 100)})`, R, 'center', below),
+    tag(e, mid, c[0].y + (up ? 17 : -17), `${tr('Вхід')} ${e.fmt(p.v)} · R/R ${loss ? (win / loss).toFixed(2) : '—'}`, '#434651'),
+  ];
+}
+const side = k => ({ // ціль і стоп не переходять через вхід
+  expand(q, at) { return [q, at(110, -k * 0.16), at(0, k * 0.08)]; },
+  handles: [
+    { get: p => p[0], set: (p, q) => { const [a, b] = [p[1].v, p[2].v].sort((x, y) => x - y); p[0].v = Math.max(a, Math.min(b, q.v)); if (q.t < p[1].t) p[0].t = p[2].t = q.t; } },
+    { get: p => ({ t: p[0].t, v: p[1].v }), set: (p, q) => { p[1].v = k * Math.max(k * q.v, k * p[0].v); } },
+    { get: p => ({ t: p[0].t, v: p[2].v }), set: (p, q) => { p[2].v = k * Math.min(k * q.v, k * p[0].v); } },
+    { get: p => ({ t: p[1].t, v: p[0].v }), set: (p, q) => { if (q.t > p[0].t) p[1].t = q.t; } },
+  ],
+});
+
+/** Вимір: різниця ціни, свічки, час і обсяг між двома точками. */
+function measure(c, m, e) {
+  if (c.length < 2) return [];
+  const [a, b] = c, [p, q] = m.pts, dv = q.v - p.v, up = dv >= 0, col = up ? '#2962ff' : '#f23645', midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2, L = 6, sx = Math.sign(b.x - a.x) || 1, sy = Math.sign(b.y - a.y) || 1, s = { c: e.ink(col), w: 1, d: 0 }, i = e.span(m);
+  const y = b.y + (up ? -8 : 8), base = up ? 'bottom' : 'top', far = up ? -20 : 20;
+  return [
+    box2(a.x, a.y, b.x, b.y, rgba(col, 0.16)),
+    line([{ x: midX, y: a.y }, { x: midX, y: b.y }], s), line([{ x: midX - L, y: b.y - sy * L }, { x: midX, y: b.y }, { x: midX + L, y: b.y - sy * L }], s),
+    line([{ x: a.x, y: midY }, { x: b.x, y: midY }], s), line([{ x: b.x - sx * L, y: midY - L }, { x: b.x, y: midY }, { x: b.x - sx * L, y: midY + L }], s),
+    tag(e, midX, y + far, `${dv < 0 ? '−' : '+'}${e.fmt(Math.abs(dv))} (${pct(p.v ? (dv / p.v) * 100 : 0)})`, col, 'center', base), tag(e, midX, y, i, col, 'center', base),
+  ];
+}
+
+/** Вила Ендрюса: медіана з першої точки через середину другої й третьої, паралельні на 0.5 і 1. */
+function fork(c, m) {
+  if (c.length < 2) return [];
+  if (c.length < 3) return [line([c[0], c[1]], m.s)];
+  const [a, b, d] = c, mid = { x: (b.x + d.x) / 2, y: (b.y + d.y) / 2 }, far = beyond(a, mid), v = { x: far.x - a.x, y: far.y - a.y };
+  const from = k => ({ x: mid.x + (b.x - mid.x) * k, y: mid.y + (b.y - mid.y) * k }), run = k => { const o = from(k); return [o, { x: o.x + v.x, y: o.y + v.y }]; };
+  const [u, w] = [run(1), run(-1)];
+  return [
+    m.s.fill && { type: 'polygon', ignoreEvent: true, attrs: { coordinates: [u[0], u[1], w[1], w[0]] }, styles: { style: 'fill', color: rgba(m.s.c, 0.08) } },
+    line([a, far], m.s), line([b, d], m.s), line(u, m.s), line(w, m.s), line(run(0.5), { ...m.s, w: 1, d: 1 }), line(run(-0.5), { ...m.s, w: 1, d: 1 }), hit([[a, far], u, w, [b, d]]),
+  ];
+}
+
 function fib(c, m, e) {
   const s = m.s, ext = m.tool === 'fibext', need = ext ? 3 : 2;
   const guide = [];
@@ -113,6 +227,17 @@ function fib(c, m, e) {
 const one = f => (c, m, e) => { const l = f(c, m, e); return [line(l, m.s), hit([l])]; };
 const two = f => (c, m, e) => (c.length < 2 ? [] : one(f)(c, m, e));
 
+// дві додаткові ручки на протилежних кутах
+const CORNERS = [
+  { get: p => ({ t: p[1].t, v: p[0].v }), set: (p, q) => { p[1].t = q.t; p[0].v = q.v; } },
+  { get: p => ({ t: p[0].t, v: p[1].v }), set: (p, q) => { p[0].t = q.t; p[1].v = q.v; } },
+];
+const FIB_OPTS = [['trend', tr('Лінія тренду')], ['right', tr('Продовжити праворуч')], ['left', tr('Продовжити ліворуч')], ['rev', tr('Розвернути рівні')]], FIB_DEF = { trend: true, left: false, right: false, rev: false };
+
+/**
+ * n — скільки точок ставить людина; fig — фігури. fixed — кольори задані змістом; plain — без вигляду лінії;
+ * lv — набори рівнів для редактора; opts — перемикачі; def — початкові налаштування; range — пам’ятає таймфрейм точок.
+ */
 export const TOOLS = {
   trend: { n: 2, name: tr('Лінія тренду'), g: tr('Лінії'), fig: two(c => [c[0], c[1]]) },
   ray: { n: 2, name: tr('Промінь'), g: tr('Лінії'), fig: two(c => [c[0], beyond(c[0], c[1])]) },
@@ -135,16 +260,19 @@ export const TOOLS = {
       ];
     },
   },
-  fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі'), fill: true, fig: fib },
-  fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі'), fill: true, fig: fib },
+  fork: { n: 3, name: tr('Вила Ендрюса'), g: tr('Лінії'), fill: true, fig: fork },
+  fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l })), ...FIB_DEF }) },
+  fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l, on: l.on && l.v >= 0 })), ...FIB_DEF }) },
+  gann: { n: 2, name: tr('Коробка Ганна'), g: tr('Фібоначчі й Ганн'), fill: true, fig: gann, thin: true, extra: CORNERS, lv: { lv: tr('Рівні ціни'), tl: tr('Рівні часу') }, opts: [['angles', tr('Кути')], ['rev', tr('Розвернути рівні')]], def: () => ({ lv: GANN.map(l => ({ ...l })), tl: GANN.map(l => ({ ...l })), angles: false, rev: false }) },
+  vp: { n: 2, name: tr('Обсяг за ціною (POC)'), g: tr('Обсяг і вимір'), range: true, fig: vprofile, color: '#f23645', opts: [['ext', tr('Продовжити POC праворуч')], ['va', tr('Межі зони вартості')]], rows: [24, 50, 100], def: () => ({ rows: 24, ext: false, va: false }) },
+  vwap: { n: 1, name: tr('VWAP від точки'), g: tr('Обсяг і вимір'), onBar: true, fig: avwap },
+  long: { n: 1, name: tr('Довга позиція'), g: tr('Обсяг і вимір'), fixed: true, thin: true, fig: position, ...side(1) },
+  short: { n: 1, name: tr('Коротка позиція'), g: tr('Обсяг і вимір'), fixed: true, thin: true, fig: position, ...side(-1) },
+  measure: { n: 2, name: tr('Вимір ціни й часу'), g: tr('Обсяг і вимір'), fixed: true, plain: true, thin: true, fig: measure },
   rect: {
     n: 2, name: tr('Прямокутник'), g: tr('Фігури'), fill: true,
     fig: (c, m) => (c.length < 2 ? [] : poly([c[0], { x: c[1].x, y: c[0].y }, c[1], { x: c[0].x, y: c[1].y }], m.s)),
-    // дві додаткові ручки на протилежних кутах
-    extra: [
-      { get: p => ({ t: p[1].t, v: p[0].v }), set: (p, q) => { p[1].t = q.t; p[0].v = q.v; } },
-      { get: p => ({ t: p[0].t, v: p[1].v }), set: (p, q) => { p[0].t = q.t; p[1].v = q.v; } },
-    ],
+    extra: CORNERS,
   },
   ellipse: {
     n: 2, name: tr('Коло'), g: tr('Фігури'), fill: true,
@@ -174,7 +302,7 @@ export const TOOLS = {
 };
 
 export const defaults = tool => ({
-  c: '#2962ff', w: tool === 'text' ? 1 : tool.startsWith('fib') ? 1 : 2, d: 0,
+  c: TOOLS[tool].color ?? '#2962ff', w: tool === 'text' || TOOLS[tool].thin ? 1 : 2, d: 0,
   ...(TOOLS[tool].fill ? { fill: true } : {}),
-  ...(tool.startsWith('fib') ? { lv: FIB.map(l => ({ ...l, on: l.on && (tool === 'fib' || l.v >= 0) })), trend: true, left: false, right: false, rev: false } : {}),
+  ...TOOLS[tool].def?.(),
 });

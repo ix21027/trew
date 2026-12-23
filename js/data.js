@@ -203,6 +203,20 @@ async function fetchNative(id, tf, { end = null, limit = 1000 } = {}) {
   return { bars: raw.map(k => mk(...k)), prec: Math.min(prec, 12), more: raw.length >= full * 0.9 };
 }
 
+/**
+ * Свічки проміжку [from, to) найменшим рідним інтервалом, який вкладається в ліміт, — для профілю обсягу.
+ * Так POC не залежить від відкритого таймфрейму. Недозавантажений проміжок — помилка, а не тихо інший профіль.
+ */
+export async function fetchRange(id, from, to) {
+  const P = EX[info(id).ex].fam === 'ok' ? 300 : 1000, steps = ['1m', '5m', '15m', '30m', '1h', '4h', '1D'].map(tfOf); // ряд TradingView
+  to = Math.min(to, Date.now());
+  const tf = steps.find(t => (to - from) / t.ms < P * 5) ?? steps.at(-1), top = Math.ceil(to / tf.ms) * tf.ms;
+  const want = Math.ceil((top - from) / tf.ms) + 1, pages = Math.ceil(want / P), all = new Map();
+  const got = await Promise.all(Array.from({ length: pages }, (_, i) => fetchNative(id, tf, { end: top - i * P * tf.ms, limit: Math.max(2, Math.min(P, want - i * P)) })));
+  for (const g of got) for (const k of g.bars) if (k.timestamp >= from && k.timestamp < to) all.set(k.timestamp, k);
+  return { tf: tf.id, bars: [...all.values()].sort((a, b) => a.timestamp - b.timestamp) };
+}
+
 /** Одноразова ціна — для рядків списку, по яких потік мовчить. */
 export async function fetchQuote(id) {
   const { ex, sym } = info(id);
