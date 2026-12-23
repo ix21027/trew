@@ -60,6 +60,16 @@ export const INDS = {
 const tone = up => theme.val ?? (up ? theme.up : theme.dn);
 const big = v => (v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(v < 10 ? 2 : 0));
 
+/** Перша й остання свічки, чия середина справді на екрані. Коли справа порожньо, бібліотека вважає видимими й ті, що за лівим краєм. */
+function onScreen() {
+  const n = chart.getDataList().length, { realFrom, realTo } = chart.getVisibleRange(), w = chart.getSize('candle_pane', 'main')?.width ?? 0;
+  const x = i => chart.convertToPixel({ dataIndex: i }, { paneId: 'candle_pane' }).x;
+  let a = Math.max(0, realFrom), b = Math.min(realTo, n) - 1;
+  while (a <= b && x(a) < 0) a++;
+  while (b >= a && x(b) > w) b--;
+  return [a, b];
+}
+
 // Обсяг унизу основного графіка, без власної панелі й без впливу на шкалу цін.
 K.registerIndicator({
   name: 'TVOL', shortName: tr('Об’єм'), figures: [], calc: d => d.map(k => ({ v: k.volume, up: k.close >= k.open })),
@@ -68,9 +78,9 @@ K.registerIndicator({
     return { name: tr('Об’єм'), calcParamsText: '', features: [], legends: r ? [{ title: { text: '', color: theme.muted }, value: { text: big(r.v), color: tone(r.up) } }] : [] };
   },
   draw({ ctx, chart, indicator, bounding, xAxis }) {
-    const { from, to } = chart.getVisibleRange(), r = indicator.result, w = Math.max(1, chart.getBarSpace().gapBar);
+    const { from, to } = chart.getVisibleRange(), [a, b] = onScreen(), r = indicator.result, w = Math.max(1, chart.getBarSpace().gapBar);
     let max = 0;
-    for (let i = from; i < to; i++) max = Math.max(max, r[i]?.v ?? 0);
+    for (let i = a; i <= b; i++) max = Math.max(max, r[i]?.v ?? 0);
     if (!max) return true;
     const H = bounding.height * 0.17;
     for (const up of [true, false]) {
@@ -173,19 +183,14 @@ K.registerIndicator({
 const tags = { hl: true, ma: true, mk: true };
 const TAG_H = 18;
 /** Що показати на шкалі й на якій висоті: мітки розсуваються, щоб не закрити ціну й одна одну. */
-let seen = null; // межі вже показаного для High і Low
 function tagList(yAxis, height) {
-  const list = chart.getDataList(), { from, to } = chart.getVisibleRange(), last = list.at(-1), out = [];
-  if (!last || to <= from) return out;
+  const list = chart.getDataList(), last = list.at(-1), out = [];
+  if (!last) return out;
   const add = (v, o) => { const y = yAxis.convertToPixel(v); if (Number.isFinite(y) && y >= 0 && y <= height) out.push({ v, y, at: y, ...o }); };
   if (tags.hl) {
-    // рахуємо по всьому, що вже показали, а не лише по видимому: інакше мітки стрибають, щойно свічка вийде за екран
-    const a = list[Math.max(0, Math.min(from, list.length - 1))].timestamp, b = list[Math.max(0, Math.min(to, list.length) - 1)].timestamp;
-    if (!seen) seen = { a, b };
-    if (a < seen.a) seen.a = a;
-    if (b > seen.b) seen.b = b;
+    const [a, b] = onScreen();
     let hi = -Infinity, lo = Infinity;
-    for (let i = list.length - 1; i >= 0 && list[i].timestamp >= seen.a; i--) if (list[i].timestamp <= seen.b) { hi = Math.max(hi, list[i].high); lo = Math.min(lo, list[i].low); }
+    for (let i = a; i <= b; i++) { hi = Math.max(hi, list[i].high); lo = Math.min(lo, list[i].low); }
     if (hi >= lo) { add(hi, { name: 'High', bg: theme.hl }); add(lo, { name: 'Low', bg: theme.hl }); }
   }
   if (tags.ma) for (const id of ['MA', 'EMA']) {
@@ -195,9 +200,9 @@ function tagList(yAxis, height) {
   // плашка ціни з відліком займає від −11 до +25 px навколо своєї лінії
   const py = yAxis.convertToNicePixel(last.close), half = TAG_H / 2;
   let edge = py - 11;
-  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y || a.v - b.v)) { t.at = Math.min(t.y, edge - half); edge = t.at - half; }
+  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y || a.v - b.v)) { t.at = Math.min(Math.max(t.y, half), edge - half); edge = t.at - half; }
   edge = py + 25;
-  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y || b.v - a.v)) { t.at = Math.max(t.y, edge + half); edge = t.at + half; }
+  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y || b.v - a.v)) { t.at = Math.max(Math.min(t.y, height - half), edge + half); edge = t.at + half; }
   return out.filter(t => t.at >= half && t.at <= height - half);
 }
 const tagText = (x, t, text, align) => ({
@@ -337,7 +342,7 @@ function timeAxisTaps(el) {
   el.addEventListener('pointercancel', () => { down = last = null; }, true);
   el.addEventListener('pointerup', e => {
     const tap = down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 8 && e.timeStamp - down.timeStamp < 350;
-    if (tap && last && e.timeStamp - last.timeStamp < 450 && Math.abs(e.clientX - last.clientX) < 30) { last = null; chart.setBarSpace(BAR); chart.scrollToRealTime(); seen = null; }
+    if (tap && last && e.timeStamp - last.timeStamp < 450 && Math.abs(e.clientX - last.clientX) < 30) { last = null; chart.setBarSpace(BAR); chart.scrollToRealTime(); }
     else last = tap ? e : null;
     down = null;
   }, true);
@@ -390,8 +395,7 @@ function onBar(b) {
 /** Відкрити символ/таймфрейм. Старий графік стоїть, доки не прийдуть нові свічки. */
 export async function show(id, tfId) {
   const tk = ++token, tf = tfOf(tfId), same = cur.id === id;
-  const fresh = !same || cur.tf !== tf;
-  if (fresh) crossOff();
+  if (!same || cur.tf !== tf) crossOff();
   clearTimeout(retry);
   hooks.loading(true, id, tf);
   let r;
@@ -415,7 +419,6 @@ export async function show(id, tfId) {
   chart.setSymbol({ ticker: s.ticker, ex: s.exName, tf: tf.label, pricePrecision: r.prec, volumePrecision: 2 });
   quiet = false;
   chart.setPeriod({ type: tf.period[0], span: tf.period[1] });
-  if (fresh) seen = null;
   hooks.loading(false);
   hooks.shown(id, tf, same);
 }

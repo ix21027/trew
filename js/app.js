@@ -110,13 +110,21 @@ function selBar(d) {
 /** Редактор рівнів: галочка, значення, знак. */
 const levels = (d, key) => h('div.lv', {}, d.s[key].map((l, i) => {
   const now = () => d.s[key][i], upd = patch => D.restyle({ [key]: d.s[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-  const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Значення рівня') });
+  const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': tr('Значення рівня') });
+  const MINUS = /^\s*[-−–—]\s*/;
+  // порожнє чи недописане число не чіпаємо: його ще набирають
+  const commit = () => { const t = v.value.replace(',', '.').replace(MINUS, '-'), n = parseFloat(t); if (/\d/.test(t) && Number.isFinite(n) && Math.abs(n) < 100 && n !== now().v) upd({ v: n || 0 }); };
   c.checked = l.on; v.value = l.v;
   c.addEventListener('change', () => upd({ on: c.checked }));
-  v.addEventListener('change', () => { const n = parseFloat(v.value.replace(',', '.').replace(/[−–—]/, '-')); if (Number.isFinite(n) && Math.abs(n) < 100) upd({ v: n }); v.value = now().v; });
-  // на цифровій клавіатурі айфона мінуса немає
-  const sign = h('button', { type: 'button', 'aria-label': tr('Змінити знак'), title: tr('Змінити знак'), onclick: e => { e.preventDefault(); v.dispatchEvent(new Event('change')); if (now().v) upd({ v: -now().v }); v.value = now().v; } }, '±');
-  return h('label', {}, c, h('i', { style: `background:${l.c}` }), v, sign);
+  for (const ev of ['change', 'blur']) v.addEventListener(ev, () => { commit(); v.value = now().v; });
+  // на цифровій клавіатурі айфона мінуса немає: кнопка ставить або прибирає його просто в полі, навіть порожньому
+  const sign = h('button', { type: 'button', 'aria-label': tr('Змінити знак'), title: tr('Змінити знак'), onclick: () => {
+    v.value = MINUS.test(v.value) ? v.value.replace(MINUS, '') : '-' + v.value.trim();
+    commit();
+    if (!/\d/.test(v.value)) v.focus();
+  } }, '±');
+  sign.addEventListener('mousedown', e => e.preventDefault()); // поле лишається у фокусі, клавіатура не стрибає
+  return h('div', {}, h('label', {}, c, h('i', { style: `background:${l.c}` })), v, sign);
 }));
 
 function styleSheet(d) {

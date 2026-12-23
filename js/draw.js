@@ -448,11 +448,11 @@ export function init(c, host, hooks) {
   layer = h('div.layer');
   host.append(layer);
   bindLayer();
-  // дотик повз фігуру знімає виділення; той, що щойно її домалював, — ні
+  // дотик по графіку повз фігуру знімає виділення; той, що щойно її домалював, і дотик по панелі фігури — ні
   let d0 = null;
   host.addEventListener('pointerdown', e => { d0 = { x: e.clientX, y: e.clientY, sel }; clicked = false; }, true);
   host.addEventListener('pointerup', e => {
-    if (!sel || d0?.sel !== sel || e.target.closest('.hd') || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 6) return;
+    if (!sel || d0?.sel !== sel || !e.target.closest('#chart') || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 6) return;
     setTimeout(() => { if (!clicked) select(null); }, 60);
   }, true);
 }
