@@ -145,11 +145,13 @@ const stamp = d => {
 const list = () => [...items.values()].filter(d => d.id !== DRAFT);
 const plain = d => ({ id: d.id, tool: d.tool, pts: d.pts.map(({ t, v }) => ({ t, v })), s: d.s, ...(d.lock ? { lock: true } : {}) });
 
-function commit() {
+let typing = null;
+/** tag — набір тексту в одному полі: усі його літери разом — один крок скасування. */
+function commit(tag = null) {
   const json = JSON.stringify(list().map(plain));
   if (json === lastJson) return;
-  undoS.push(lastJson); if (undoS.length > 60) undoS.shift();
-  redoS = []; lastJson = json;
+  if (!tag || tag !== typing) { undoS.push(lastJson); if (undoS.length > 60) undoS.shift(); }
+  typing = tag; redoS = []; lastJson = json;
   save('d:' + key, JSON.parse(json));
   on.change();
 }
@@ -193,7 +195,7 @@ export function open(symbolId) {
 
 function travel(from, to) {
   if (!from.length) return;
-  stop(); select(null);
+  stop(); select(null); typing = null;
   to.push(lastJson); lastJson = from.pop();
   wipe();
   JSON.parse(lastJson).forEach(put);
@@ -236,7 +238,8 @@ export function clone() {
 export function restyle(patch) {
   const d = selected(); if (!d) return;
   Object.assign(d.s, patch);
-  paint(d); commit();
+  const k = Object.keys(patch)[0];
+  paint(d); commit(k === 'cap' || k === 'text' ? d.id + k : null);
   const { text, tf, cap, ...keep } = d.s;
   save('styles', { ...load('styles', {}), [d.tool]: keep }); // наступна така фігура — з тим самим виглядом
   on.select(d);

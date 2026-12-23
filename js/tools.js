@@ -257,6 +257,7 @@ function fib(c, m, e) {
     const t = `${l.v} (${e.fmt(l.price)})`, w = t.length * 6.2 + 6, from = Math.max(x0, 0), to = Math.min(x1, e.w);
     // збоку від рівнів, а якщо там край екрана — усередині; «на лінії» там нечитно, тож над нею
     const aside = s.lx === 'left' ? x0 >= w : s.lx === 'right' && x1 + w <= e.w, ly = s.ly === 'mid' && !aside && s.lx !== 'center' ? 'top' : s.ly;
+    if (!aside && from >= to) continue; // уся фіба за краєм екрана
     const [x, align] = s.lx === 'center' ? [(from + to) / 2, 'center'] : (s.lx === 'left') === aside ? [s.lx === 'left' ? x0 - 5 : to - 4, 'right'] : [s.lx === 'left' ? from + 4 : x1 + 5, 'left'];
     const text = label(x, l.y + { top: -3, mid: 0, bot: 3 }[ly], t, l.c, align, { top: 'bottom', mid: 'middle', bot: 'top' }[ly]);
     if (ly === 'mid' && !aside) Object.assign(text.styles, { backgroundColor: e.bg, paddingLeft: 4, paddingRight: 4 });
