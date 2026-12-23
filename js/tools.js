@@ -79,13 +79,13 @@ function fib(c, m, e) {
   const s = m.s, ext = m.tool === 'fibext', need = ext ? 3 : 2;
   const guide = [];
   if (s.trend !== false || c.length < need)
-    for (let i = 1; i < c.length; i++) guide.push(line([c[i - 1], c[i]], { c: '#787b86', w: 1, d: 1 }));
+    for (let i = 1; i < c.length; i++) guide.push(line([c[i - 1], c[i]], { c: e.ink('#787b86'), w: 1, d: 1 }));
   if (c.length < need) return guide;
   let [xl, xr] = ext ? [c[1].x, c[2].x] : [c[0].x, c[1].x];
   if (xl > xr) [xl, xr] = [xr, xl];
   if (xr - xl < 40) xr = xl + 40;
   const x0 = s.left ? 0 : xl, x1 = s.right ? e.w : xr;
-  const lv = s.lv.filter(l => l.on).map(l => { const v = fibPrice(m.tool, m.pts, s, l.v); return { ...l, price: v, y: e.y(v) }; }).sort((a, b) => a.v - b.v);
+  const lv = s.lv.filter(l => l.on).map(l => { const v = fibPrice(m.tool, m.pts, s, l.v); return { ...l, c: e.ink(l.c), price: v, y: e.y(v) }; }).sort((a, b) => a.v - b.v);
   const out = [];
   if (s.fill) for (let i = 1; i < lv.length; i++) out.push({
     type: 'rect', ignoreEvent: true, attrs: { x: x0, y: Math.min(lv[i].y, lv[i - 1].y), width: x1 - x0, height: Math.abs(lv[i].y - lv[i - 1].y) },

@@ -2,6 +2,7 @@
 import { load, save } from './store.js';
 import { TOOLS, COARSE, defaults } from './tools.js';
 import { h } from './ui.js';
+import { ink, drawColor } from './chart.js';
 
 const K = window.klinecharts, PANE = 'candle_pane', DRAFT = '__draft';
 let chart, layer, on, key = null;
@@ -10,7 +11,7 @@ let magnet = load('magnet', 'weak'); // off | weak | strong
 const items = new Map();
 let undoS = [], redoS = [], lastJson = '[]', clicked = false;
 
-const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v) });
+const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v), ink });
 export const fmtPrice = v => {
   const p = chart.getSymbol()?.pricePrecision ?? 2;
   return v.toFixed(p).replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
@@ -276,7 +277,7 @@ function stepBack() {
 }
 const styleFor = t => {
   const saved = load('styles', {})[t];
-  return structuredClone({ ...defaults(t), ...saved });
+  return structuredClone({ ...defaults(t), c: drawColor(), ...saved });
 };
 
 function moveTo(x, y) {

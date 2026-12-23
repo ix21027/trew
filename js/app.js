@@ -11,6 +11,7 @@ const $ = s => document.querySelector(s);
 const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, ...load('view', {}) };
 if (!validId(view.id)) view.id = 'bf:BTCUSDT';
 let ind = load('ind', { VOL: true }), themeMode = load('theme', 'auto');
+if (!C.THEMES[themeMode]) themeMode = 'auto';
 const wide = matchMedia('(min-width: 900px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
 const saveView = () => save('view', view);
 
@@ -181,6 +182,7 @@ function moreSheet() {
   const s = sheet(info(C.cur.id ?? view.id).ticker, h('div', {},
     h('button.row', { type: 'button', onclick: () => { s.shut(); L.addTo(C.cur.id ?? view.id); } }, icon('plus'), h('span', {}, 'Додати у список')),
     h('div.fl', {}, h('span', {}, 'Вигляд'), segmented([['candle_solid', 'Свічки'], ['candle_up_stroke', 'Порожні'], ['ohlc', 'Бари'], ['area', 'Лінія']], view.type, t => { view.type = t; restyle(); }, 'Вигляд')),
+    themeRow(() => { s.shut(); themeSheet(); }),
     toggle('Логарифмічна шкала', view.log, v => { view.log = v; saveView(); C.setLog(v); })));
 }
 
@@ -243,16 +245,28 @@ function howInstall() {
 function menu() {
   $('#menu').replaceChildren(h('header.top', {}, h('b.ttl', {}, 'Меню')), h('div.scroll', {},
     h('button.row', { type: 'button', onclick: profileSheet }, h('span', {}, 'Профіль'), h('span.sp'), h('b', {}, profiles().find(p => p.on).name), icon('down')),
-    h('div.fl', {}, h('span', {}, 'Тема'), segmented([['auto', 'Як у системі'], ['dark', 'Темна'], ['light', 'Світла']], themeMode, m => { themeMode = m; save('theme', m); applyTheme(); }, 'Тема')),
+    themeRow(themeSheet),
     h('button.row', { type: 'button', onclick: exportData }, h('span', {}, 'Експорт налаштувань')),
     h('button.row', { type: 'button', onclick: importData }, h('span', {}, 'Імпорт налаштувань')),
     !standalone && h('button.row', { type: 'button', onclick: async () => { if (installEvt) { installEvt.prompt(); } else howInstall(); } }, h('span', {}, 'Встановити як додаток'))));
 }
 
+const themeName = m => (m === 'auto' ? (darkQ.matches ? 'dark' : 'light') : m);
+const themeRow = open => h('button.row', { type: 'button', onclick: open }, h('span', {}, 'Кольори'), h('span.sp'), h('b', {}, C.THEMES[themeMode]?.name ?? 'Як у системі'), icon('down'));
+function themeSheet() {
+  const box = h('div');
+  const paint = () => box.replaceChildren(...['auto', ...Object.keys(C.THEMES)].map(m => {
+    const t = C.THEMES[themeName(m)], w = t.wick, pic = h('span.pal', { style: `background:${t.bg}` });
+    pic.innerHTML = `<svg viewBox="0 0 56 36" aria-hidden="true"><g stroke-width="1.5"><path stroke="${w ?? t.dn}" d="M17 5v26"/><path stroke="${w ?? t.up}" d="M39 5v26"/></g><path fill="${t.dn}" d="M13 10h8v16h-8z"/><path fill="${t.up}" d="M35 9h8v15h-8z"/></svg>`;
+    return h('button.row' + (m === themeMode ? '.on' : ''), { type: 'button', 'aria-pressed': String(m === themeMode), onclick: () => { themeMode = m; save('theme', m); applyTheme(); paint(); menu(); } }, pic, h('span', {}, C.THEMES[m]?.name ?? 'Як у системі'));
+  }));
+  paint();
+  sheet('Кольори', box);
+}
 function applyTheme() {
-  const name = themeMode === 'auto' ? (darkQ.matches ? 'dark' : 'light') : themeMode;
+  const name = themeName(themeMode);
   document.documentElement.dataset.theme = name;
-  $('meta[name=theme-color]').content = C.THEMES[name].bg;
+  $('meta[name=theme-color]').content = C.THEMES[name].shell ?? C.THEMES[name].bg;
   C.setTheme(name, view.type);
 }
 

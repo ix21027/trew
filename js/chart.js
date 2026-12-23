@@ -4,20 +4,49 @@ import { rgba } from './tools.js';
 
 const K = window.klinecharts, PANE = 'candle_pane';
 const FONT = '-apple-system, system-ui, Roboto, Arial, sans-serif';
-export const UP = '#089981', DN = '#f23645';
 
+const BASE = {
+  up: '#089981', dn: '#f23645', draw: '#2962ff', area: '#2962ff', last: '#ffffff',
+  rsi: '#7e57c2', band: 'rgba(126,87,194,.08)', k: '#2962ff', d: '#ff6d00', atr: '#b22833', hist: ['#26a69a', '#b2dfdb', '#ffcdd2', '#ff5252'],
+};
 export const THEMES = {
-  dark: { bg: '#0f0f0f', text: '#dbdbdb', muted: '#8c8c8c', grid: 'rgba(242,242,242,.06)', line: '#2e2e2e', cross: '#8c8c8c', tag: '#363636' },
-  light: { bg: '#ffffff', text: '#0f0f0f', muted: '#6a6d78', grid: 'rgba(15,15,15,.06)', line: '#ebebeb', cross: '#9598a1', tag: '#0f0f0f' },
+  dark: { ...BASE, name: 'Темна', bg: '#0f0f0f', text: '#dbdbdb', muted: '#8c8c8c', grid: 'rgba(242,242,242,.06)', line: '#2e2e2e', cross: '#8c8c8c', tag: '#363636' },
+  light: { ...BASE, name: 'Світла', bg: '#ffffff', text: '#0f0f0f', muted: '#6a6d78', grid: 'rgba(15,15,15,.06)', line: '#ebebeb', cross: '#9598a1', tag: '#0f0f0f' },
+  // сірі й чорні свічки на фіолетовому; панелі навколо графіка темні (shell)
+  violet: {
+    name: 'Фіолетова', bg: '#5c587d', shell: '#1f1f1f', text: '#100f1f', muted: '#100f1f', grid: 'rgba(16,15,31,.06)', line: '#514d70', cross: '#cfcddc', tag: '#142e61',
+    up: '#b8b8b8', dn: '#000000', wick: '#b8b8b8', val: '#100f1f', mark: '#b8b8b8', last: '#000000', draw: '#ffffff', area: '#ffffff', lift: true,
+    rsi: '#e6dcff', band: 'rgba(255,255,255,.06)', k: '#a9cbff', d: '#fb9800', atr: '#ffb4ab', hist: ['#b8b8b8', '#8f8ca6', '#3a3750', '#000000'],
+    lines: {
+      EMA: ['#f6c309', '#fb9800', '#fb6500', '#f60c0c', '#ffffff'],
+      MA: ['#a9cbff', '#ffffff', '#9ff0d8', '#ffc2dd', '#e6dcff'],
+      BOLL: ['#ffb4ab', '#ffffff', '#9ff0d8'],
+    },
+  },
 };
 let theme = THEMES.dark;
+export const drawColor = () => theme.draw;
+
+/** На фіолетовому тлі тьмяні кольори рівнів висвітлюються, доки їх не стане видно. */
+const lum = n => [16, 8, 0].reduce((s, sh, i) => { const v = ((n >> sh) & 255) / 255; return s + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+const inks = new Map();
+export function ink(hex) {
+  if (!theme.lift) return hex;
+  if (!inks.has(hex)) {
+    const bg = lum(parseInt(theme.bg.slice(1), 16));
+    let n = parseInt(hex.slice(1), 16);
+    for (let i = 0; i < 20 && (lum(n) + 0.05) / (bg + 0.05) < 3; i++) n = [16, 8, 0].reduce((o, sh) => { const v = (n >> sh) & 255; return o | (Math.round(v + (255 - v) * 0.12) << sh); }, 0);
+    inks.set(hex, '#' + n.toString(16).padStart(6, '0'));
+  }
+  return inks.get(hex);
+}
 
 // ------------------------------------------------------------ індикатори
 
 export const INDS = {
   VOL: { name: 'Об’єм', main: true, kl: 'TVOL', def: null },
   MA: { name: 'Ковзна середня (MA)', main: true, kl: 'MA', def: [50, 200], max: 5, colors: ['#2962ff', '#ff9800', '#9c27b0', '#00bcd4', '#e91e63'] },
-  EMA: { name: 'Експоненційна середня (EMA)', main: true, kl: 'EMA', def: [21, 55], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
+  EMA: { name: 'Експоненційна середня (EMA)', main: true, kl: 'EMA', def: [25, 60, 120, 240], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
   BOLL: { name: 'Смуги Боллінджера', main: true, kl: 'BOLL', def: [20, 2], colors: ['#f23645', '#2962ff', '#089981'] },
   RSI: { name: 'RSI', kl: 'TRSI', def: [14] },
   MACD: { name: 'MACD', kl: 'TMACD', def: [12, 26, 9] },
@@ -25,6 +54,8 @@ export const INDS = {
   ATR: { name: 'ATR', kl: 'TATR', def: [14] },
 };
 
+/** Колір чисел у легенді: зелений/червоний або, де задано палітрою, як текст. */
+const tone = up => theme.val ?? (up ? theme.up : theme.dn);
 const big = v => (v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(v < 10 ? 2 : 0));
 
 // Обсяг унизу основного графіка, без власної панелі й без впливу на шкалу цін.
@@ -32,7 +63,7 @@ K.registerIndicator({
   name: 'TVOL', shortName: 'Об’єм', figures: [], calc: d => d.map(k => ({ v: k.volume, up: k.close >= k.open })),
   createTooltipDataSource({ indicator, crosshair }) {
     const r = indicator.result[crosshair.dataIndex ?? indicator.result.length - 1];
-    return { name: 'Об’єм', calcParamsText: '', features: [], legends: r ? [{ title: { text: '', color: theme.muted }, value: { text: big(r.v), color: r.up ? UP : DN } }] : [] };
+    return { name: 'Об’єм', calcParamsText: '', features: [], legends: r ? [{ title: { text: '', color: theme.muted }, value: { text: big(r.v), color: tone(r.up) } }] : [] };
   },
   draw({ ctx, chart, indicator, bounding, xAxis }) {
     const { from, to } = chart.getVisibleRange(), r = indicator.result, w = Math.max(1, chart.getBarSpace().gapBar);
@@ -41,7 +72,7 @@ K.registerIndicator({
     if (!max) return true;
     const H = bounding.height * 0.17;
     for (const up of [true, false]) {
-      ctx.fillStyle = rgba(up ? UP : DN, 0.4);
+      ctx.fillStyle = rgba(up ? theme.up : theme.dn, 0.4);
       for (let i = from; i < to; i++) {
         if (!r[i] || r[i].up !== up) continue;
         const hh = Math.max(1, (r[i].v / max) * H);
@@ -81,22 +112,22 @@ const rows = (n, cols) => Array.from({ length: n }, (_, i) => {
 });
 const bands = (levels, fill) => ({ ctx, bounding, yAxis }) => {
   const ys = levels.map(v => yAxis.convertToPixel(v));
-  if (fill) { ctx.fillStyle = fill; ctx.fillRect(0, ys[0], bounding.width, ys.at(-1) - ys[0]); }
+  if (fill) { ctx.fillStyle = theme.lift ? theme.band : fill; ctx.fillRect(0, ys[0], bounding.width, ys.at(-1) - ys[0]); }
   ctx.strokeStyle = theme.muted; ctx.lineWidth = 1; ctx.globalAlpha = 0.6; ctx.setLineDash([4, 4]);
   for (const y of ys) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(bounding.width, y); ctx.stroke(); }
   ctx.setLineDash([]); ctx.globalAlpha = 1;
   return false;
 };
-const ln = (key, title, color) => ({ key, title, type: 'line', styles: () => ({ color }) });
+const ln = (key, title, role) => ({ key, title, type: 'line', styles: () => ({ color: theme[role] }) });
 
 K.registerIndicator({
-  name: 'TRSI', shortName: 'RSI', precision: 2, calcParams: [14], figures: [ln('v', '', '#7e57c2')],
+  name: 'TRSI', shortName: 'RSI', precision: 2, calcParams: [14], figures: [ln('v', '', 'rsi')],
   calc(d, { calcParams: [n] }) {
     const ch = d.map((k, i) => (i ? k.close - d[i - 1].close : null));
     const g = rma(ch.map(c => (c === null ? null : Math.max(c, 0))), n), l = rma(ch.map(c => (c === null ? null : Math.max(-c, 0))), n);
     return rows(d.length, { v: g.map((x, i) => (x === null ? null : l[i] === 0 ? 100 : 100 - 100 / (1 + x / l[i]))) });
   },
-  draw: bands([70, 30], 'rgba(126,87,194,.08)'),
+  draw: bands([70, 30], BASE.band),
 });
 K.registerIndicator({
   name: 'TMACD', shortName: 'MACD', series: 'price', calcParams: [12, 26, 9],
@@ -105,10 +136,10 @@ K.registerIndicator({
       key: 'h', title: '', type: 'bar', baseValue: 0,
       styles({ data: { prev, current } }) {
         const h = current?.h ?? 0, grow = h >= (prev?.h ?? 0);
-        const color = h >= 0 ? (grow ? '#26a69a' : '#b2dfdb') : grow ? '#ffcdd2' : '#ff5252';
+        const color = theme.hist[h >= 0 ? (grow ? 0 : 1) : grow ? 2 : 3];
         return { style: 'fill', color, borderColor: color };
       },
-    }, ln('m', '', '#2962ff'), ln('s', '', '#ff6d00'),
+    }, ln('m', '', 'k'), ln('s', '', 'd'),
   ],
   calc(d, { calcParams: [f, s, n] }) {
     const c = d.map(k => k.close), a = ema(c, f), b = ema(c, s);
@@ -117,7 +148,7 @@ K.registerIndicator({
   },
 });
 K.registerIndicator({
-  name: 'TSTOCH', shortName: 'Stoch', precision: 2, calcParams: [14, 1, 3], figures: [ln('k', '', '#2962ff'), ln('d', '', '#ff6d00')],
+  name: 'TSTOCH', shortName: 'Stoch', precision: 2, calcParams: [14, 1, 3], figures: [ln('k', '', 'k'), ln('d', '', 'd')],
   calc(d, { calcParams: [n, sk, sd] }) {
     const raw = d.map((k, i) => {
       if (i < n - 1) return null;
@@ -131,7 +162,7 @@ K.registerIndicator({
   draw: bands([80, 20], 'rgba(33,150,243,.08)'),
 });
 K.registerIndicator({
-  name: 'TATR', shortName: 'ATR', series: 'price', calcParams: [14], figures: [ln('v', '', '#b22833')],
+  name: 'TATR', shortName: 'ATR', series: 'price', calcParams: [14], figures: [ln('v', '', 'atr')],
   calc: (d, { calcParams: [n] }) => rows(d.length, { v: rma(d.map((k, i) => (i ? Math.max(k.high - k.low, Math.abs(k.high - d[i - 1].close), Math.abs(k.low - d[i - 1].close)) : k.high - k.low)), n) }),
 });
 
@@ -140,18 +171,19 @@ K.registerIndicator({
 const txt = (o = {}) => ({ family: FONT, weight: 'normal', size: 11, ...o });
 function styles(t, type) {
   const tag = { ...txt(), color: '#fff', backgroundColor: t.tag, borderColor: t.tag, borderSize: 0, borderRadius: 2 };
+  const { up, dn } = t, wu = t.wick ?? up, wd = t.wick ?? dn;
   const axis = { axisLine: { color: t.line }, tickLine: { show: false }, tickText: txt({ color: t.muted, marginStart: 6, marginEnd: 6 }) };
   return {
     grid: { horizontal: { style: 'solid', color: t.grid }, vertical: { style: 'solid', color: t.grid } },
     candle: {
       type,
-      bar: { upColor: UP, downColor: DN, noChangeColor: UP, upBorderColor: UP, downBorderColor: DN, noChangeBorderColor: UP, upWickColor: UP, downWickColor: DN, noChangeWickColor: UP },
-      area: { lineColor: '#2962ff', lineSize: 2, backgroundColor: [{ offset: 0, color: 'rgba(41,98,255,.02)' }, { offset: 1, color: 'rgba(41,98,255,.25)' }], point: { animation: false, color: '#2962ff' } },
+      bar: { upColor: up, downColor: dn, noChangeColor: up, upBorderColor: up, downBorderColor: dn, noChangeBorderColor: up, upWickColor: wu, downWickColor: wd, noChangeWickColor: wu },
+      area: { lineColor: t.area, lineSize: 2, backgroundColor: [{ offset: 0, color: rgba(t.area, 0.02) }, { offset: 1, color: rgba(t.area, 0.25) }], point: { animation: false, color: t.area } },
       priceMark: {
         high: { ...txt({}), color: t.muted, textSize: 11, textFamily: FONT }, low: { color: t.muted, textSize: 11, textFamily: FONT },
         last: {
-          upColor: UP, downColor: DN, noChangeColor: UP, line: { style: 'dashed', dashedValue: [2, 3] }, text: { ...txt({ size: 12 }), color: '#fff' },
-          extendTexts: [{ show: true, style: 'fill', updateInterval: 1000, position: 'below_price', ...txt(), color: '#fff', paddingLeft: 4, paddingRight: 4, paddingTop: 1, paddingBottom: 4, borderStyle: 'solid', borderSize: 0, borderColor: 'transparent', borderDashedValue: [2, 2], borderRadius: 2, backgroundColor: null }],
+          upColor: t.mark ?? up, downColor: t.mark ?? dn, noChangeColor: t.mark ?? up, line: { style: 'dashed', dashedValue: [2, 3] }, text: { ...txt({ size: 12 }), color: t.last },
+          extendTexts: [{ show: true, style: 'fill', updateInterval: 1000, position: 'below_price', ...txt(), color: t.last, paddingLeft: 4, paddingRight: 4, paddingTop: 1, paddingBottom: 4, borderStyle: 'solid', borderSize: 0, borderColor: 'transparent', borderDashedValue: [2, 2], borderRadius: 2, backgroundColor: null }],
         },
       },
       tooltip: {
@@ -173,10 +205,10 @@ function styles(t, type) {
 const num = (v, p) => v.toFixed(p).replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
 function legend({ prev, current: k }) {
   const p = chart.getSymbol()?.pricePrecision ?? 2, base = prev?.close ?? k.open, ch = k.close - base;
-  const color = k.close >= k.open ? UP : DN;
+  const color = tone(k.close >= k.open);
   const f = (t, v) => ({ title: { text: t + ' ', color: theme.muted }, value: { text: num(v, p), color } });
   return [f('В', k.open), f('Мкс', k.high), f('Мін', k.low), f('З', k.close),
-    { title: '', value: { text: `${ch >= 0 ? '+' : '−'}${num(Math.abs(ch), p)} (${ch >= 0 ? '+' : '−'}${Math.abs((ch / base) * 100).toFixed(2)}%)`, color: ch >= 0 ? UP : DN } }];
+    { title: '', value: { text: `${ch >= 0 ? '+' : '−'}${num(Math.abs(ch), p)} (${ch >= 0 ? '+' : '−'}${Math.abs((ch / base) * 100).toFixed(2)}%)`, color: tone(ch >= 0) } }];
 }
 
 // -------------------------------------------------------------- життєвий цикл
@@ -334,15 +366,18 @@ function freePan() {
 export function setTheme(name, type) {
   theme = THEMES[name];
   chart.setStyles(styles(theme, type));
+  if (shown) setIndicators(shown); // лінії індикаторів теж беруть кольори з палітри
 }
 export const setLog = on => chart.overrideYAxis({ paneId: PANE, name: on ? 'logarithm' : 'normal' });
 
+let shown = null;
 export function setIndicators(state) {
+  shown = state;
   for (const [id, def] of Object.entries(INDS)) {
     const want = state[id], iid = 'i_' + id, paneId = def.main ? PANE : 'p_' + id;
     const have = chart.getIndicators({ id: iid }).length > 0;
     if (!want) { if (have) chart.removeIndicator({ id: iid }); continue; }
-    const st = def.colors ? { styles: { lines: def.colors.map(color => ({ style: 'solid', smooth: false, size: 1.5, dashedValue: [2, 2], color })) } } : {};
+    const st = def.colors ? { styles: { lines: (theme.lines?.[id] ?? def.colors).map(color => ({ style: 'solid', smooth: false, size: 1.5, dashedValue: [2, 2], color })) } } : {};
     const conf = { name: def.kl, id: iid, paneId, ...(def.def ? { calcParams: want } : {}), ...st };
     if (have) chart.overrideIndicator(conf);
     else {
