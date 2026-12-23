@@ -288,9 +288,10 @@ function moveTo(x, y) {
   if (draft) { draft.pts[draft.pts.length - 1] = { t: q.t, v: q.v }; paint(draft); }
 }
 function dropPoint() {
-  const q = cursor.q, n = TOOLS[tool].n, done = draft ? draft.pts.length : 0;
+  // остання точка чернетки ще їде за прицілом і поставленою не вважається
+  const q = cursor.q, n = TOOLS[tool].n, placed = draft ? draft.pts.length - 1 : 0;
   if (!Number.isFinite(q?.t) || !Number.isFinite(q?.v)) return;
-  if (done + 1 >= n) return finish(draft ? draft.pts : [{ t: q.t, v: q.v }]);
+  if (placed + 1 >= n) return finish(draft ? draft.pts : [{ t: q.t, v: q.v }]);
   if (!draft) {
     draft = { id: DRAFT, tool, pts: [{ t: q.t, v: q.v }, { t: q.t, v: q.v }], s: styleFor(tool) };
     put(draft);

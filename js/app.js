@@ -204,8 +204,10 @@ async function exportData() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function importData() {
-  const i = h('input', { type: 'file', accept: '.json,application/json' });
+  const i = h('input', { type: 'file', hidden: true }); // без accept: Android інакше ховає файли з месенджерів
+  i.addEventListener('cancel', () => i.remove());
   i.addEventListener('change', async () => {
+    i.remove();
     let got;
     try { got = parse(await i.files[0].text()); } catch { return toast('Це не файл trew'); }
     // типовий шлях нічого не затирає: файл стає окремим профілем
@@ -215,6 +217,7 @@ function importData() {
     const ids = got.map(p => addProfile(p.name, p.data));
     if (ids[0]) { useProfile(ids[0]); location.reload(); }
   });
+  document.body.append(i); // iOS відкриває вибір надійно лише для елемента на сторінці
   i.click();
 }
 function profileSheet() {
