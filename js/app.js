@@ -1,16 +1,18 @@
 // Складання застосунку: екрани, панелі, шторки.
 import { load, save, dump, parse, merge, contents, profiles, addProfile, renameProfile, removeProfile, useProfile, setFullHandler } from './store.js';
-import { TFS, tfOf, info, altId, EX, reviveAll, validId } from './data.js';
+import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
 import { TOOLS, DASH } from './tools.js';
-import { h, icon, btn, sheet, ask, toast, segmented, toggle, choose, confirmSheet } from './ui.js';
+import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet } from './ui.js';
 import * as C from './chart.js';
+import { MARKETS, nextOpen, offset } from './markets.js';
 import * as D from './draw.js';
 import * as L from './lists.js';
 
 const $ = s => document.querySelector(s);
-const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, ...load('view', {}) };
+const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, hl: true, ma: true, mk: true, tz: 'UTC', ...load('view', {}) };
+if (!['UTC', 'local', ...MARKETS.map(m => m.id)].includes(view.tz)) view.tz = 'UTC';
 if (!validId(view.id)) view.id = 'bf:BTCUSDT';
-let ind = load('ind', { VOL: true }), themeMode = load('theme', 'auto');
+let ind = load('ind', { VOL: true, EMA: [25, 60, 120, 240] }), themeMode = load('theme', 'auto');
 if (!C.THEMES[themeMode]) themeMode = 'auto';
 const wide = matchMedia('(min-width: 900px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
 const saveView = () => save('view', view);
@@ -53,7 +55,7 @@ const hooks = {
   shown(id, tf, same) {
     view.id = id; view.tf = tf.id; saveView();
     if (!same) D.open(id);
-    L.mark(id);
+    L.mark(id); zoneLabel();
     $('#auto').hidden = C.isAuto();
     document.title = `${info(id).ticker} · trew`;
   },
@@ -152,7 +154,23 @@ function drawSheet() {
 function tfSheet() {
   const groups = {};
   TFS.forEach(t => (groups[t.g] ??= []).push(t));
-  const s = sheet('Таймфрейм', Object.entries(groups).map(([g, ts]) => [h('h3', {}, g), h('div.grid', {}, ts.map(t => h('button' + (t.id === view.tf ? '.on' : ''), { type: 'button', onclick: () => { s.shut(); C.show(C.cur.id ?? view.id, t.id); } }, t.label)))]).flat());
+  const pick = t => { s.shut(); C.show(C.cur.id ?? view.id, t.id); };
+  const cell = t => h('button' + (t.id === view.tf ? '.on' : ''), { type: 'button', onclick: () => pick(t) }, t.label);
+  const own = h('div');
+  const paint = () => {
+    const ts = customTfs();
+    own.replaceChildren(...(ts.length ? [h('h3', {}, 'Свої'), h('div.grid.own', {}, ts.map(t => h('div', {}, cell(t), btn('close', `Прибрати ${t.label}`, () => { removeTf(t.id); paint(); }))))] : []));
+  };
+  let unit = 'm';
+  const n = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', enterkeyhint: 'done', 'aria-label': 'Свій інтервал', placeholder: '45' });
+  const form = h('form.newtf', {}, n, segmented(Object.entries(UNITS).map(([k, u]) => [k, u.t]), unit, u => { unit = u; }, 'Одиниця'), h('button.main', { type: 'submit' }, 'Додати'));
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const t = addTf(/^\d+$/.test(n.value.trim()) ? +n.value : NaN, unit);
+    if (t) pick(t); else toast(`Від 1 до ${UNITS[unit].max} ${UNITS[unit].name}`);
+  });
+  paint();
+  const s = sheet('Таймфрейм', [...Object.entries(groups).map(([g, ts]) => [h('h3', {}, g), h('div.grid', {}, ts.map(cell))]).flat(), own, h('h3', {}, 'Свій інтервал'), form]);
 }
 
 function indSheet() {
@@ -177,13 +195,36 @@ function indSheet() {
   sheet('Індикатори', box);
 }
 
+/** Підпис поясу в кутку осей: на денних і довших свічках час завжди UTC. */
+function zoneLabel() {
+  const o = Math.round(offset(C.localZone(), Date.now()) / 6e4), a = Math.abs(o);
+  const local = 'UTC' + (o ? (o < 0 ? '−' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + String(a % 60).padStart(2, '0') : '') : '');
+  $('#zone').textContent = view.tz === 'UTC' || tfOf(view.tf).ms >= 864e5 ? 'UTC' : view.tz === 'local' ? local : MARKETS.find(m => m.id === view.tz).name;
+}
+function timeSheet() {
+  const box = h('div'), wait = ms => { const m = Math.ceil(ms / 6e4), d = Math.floor(m / 1440), g = Math.floor((m % 1440) / 60); return d ? `${d}д ${g}г` : g ? `${g}г ${m % 60}хв` : `${m}хв`; };
+  const paint = () => {
+    const now = Date.now(), at = tz => new Intl.DateTimeFormat('uk', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+    const line = (id, name, tz, note) => h('button.row' + (id === view.tz ? '.on' : ''), { type: 'button', 'aria-pressed': String(id === view.tz), onclick: () => { view.tz = id; saveView(); C.setZone(id); zoneLabel(); paint(); } },
+      h('span', {}, name), note && h('small', {}, note), h('span.sp'), h('b', {}, at(tz)));
+    box.replaceChildren(line('UTC', 'UTC', 'UTC'), line('local', 'Місцевий', C.localZone()), ...MARKETS.map(m => line(m.id, m.name, m.id, `відкриття через ${wait(nextOpen(m, now) - now)}`)),
+      toggle('Відкриття ринків на графіку', view.mk, mk => { view.mk = mk; saveView(); C.setTags({ mk }); }));
+  };
+  paint();
+  const t = setInterval(paint, 15000);
+  sheet('Час', box, { onClose: () => clearInterval(t) });
+}
+
 function moreSheet() {
   const restyle = () => { saveView(); applyTheme(); };
   const s = sheet(info(C.cur.id ?? view.id).ticker, h('div', {},
     h('button.row', { type: 'button', onclick: () => { s.shut(); L.addTo(C.cur.id ?? view.id); } }, icon('plus'), h('span', {}, 'Додати у список')),
     h('div.fl', {}, h('span', {}, 'Вигляд'), segmented([['candle_solid', 'Свічки'], ['candle_up_stroke', 'Порожні'], ['ohlc', 'Бари'], ['area', 'Лінія']], view.type, t => { view.type = t; restyle(); }, 'Вигляд')),
     themeRow(() => { s.shut(); themeSheet(); }),
-    toggle('Логарифмічна шкала', view.log, v => { view.log = v; saveView(); C.setLog(v); })));
+    toggle('Логарифмічна шкала', view.log, v => { view.log = v; saveView(); C.setLog(v); }),
+    h('button.row', { type: 'button', onclick: () => { s.shut(); timeSheet(); } }, h('span', {}, 'Час і відкриття ринків'), h('span.sp'), h('b', {}, $('#zone').textContent), icon('down')),
+    toggle('High і Low на шкалі', view.hl, hl => { view.hl = hl; saveView(); C.setTags({ hl }); }),
+    toggle('MA на шкалі', view.ma, ma => { view.ma = ma; saveView(); C.setTags({ ma }); })));
 }
 
 // ------------------------------------------------------------------- меню
@@ -277,6 +318,8 @@ function boot() {
   const chart = C.create($('#chart'), hooks);
   D.init(chart, $('#host'), drawHooks);
   applyTheme();
+  C.setTags({ hl: view.hl, ma: view.ma, mk: view.mk });
+  C.setZone(view.tz); zoneLabel(); $('#zone').addEventListener('click', timeSheet);
   if (view.log) C.setLog(true);
   C.setIndicators(ind);
 
@@ -288,6 +331,14 @@ function boot() {
     btn('undo', 'Скасувати дію', D.undo), btn('redo', 'Повернути дію', D.redo), btn('dots', 'Ще', moreSheet));
   const [, , , draw, , un, re] = $('#tools').children;
   draw.id = 'b-draw'; un.id = 'b-undo'; re.id = 'b-redo';
+  swipePick($('#b-sym'), () => {
+    const id = C.cur.id ?? view.id, ids = L.current().items, all = ids.includes(id) ? ids : [id, ...ids];
+    return { items: all.map(x => { const s = info(x); return { id: x, label: s.ticker, sub: s.exName }; }), i: all.indexOf(id) };
+  }, openSymbol);
+  swipePick($('#b-tf'), () => {
+    const now = tfOf(view.tf), all = allTfs(), ts = all.includes(now) ? all : [...all, now].sort((a, b) => a.ms - b.ms);
+    return { items: ts.map(t => ({ id: t.id, label: t.label })), i: ts.indexOf(now) };
+  }, id => C.show(C.cur.id ?? view.id, id));
   $('nav').append(...[['lists', 'list', 'Списки'], ['chart', 'chart', 'Графік'], ['menu', 'menu', 'Меню']].map(([t, ic, name]) => h('button', { type: 'button', 'data-t': t, onclick: () => go(t) }, icon(ic), h('span', {}, name))));
 
   L.init($('#lists'), openSymbol);

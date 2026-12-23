@@ -93,6 +93,46 @@ export function sheet(title, body, { full = false, onClose, tools } = {}) {
   return d;
 }
 
+/**
+ * Вертикальний свайп по кнопці перебирає сусідні варіанти: вгору — далі, вниз — назад.
+ * get() → {items: [{id, label, sub}], i}; вибір застосовується, коли палець відпущено.
+ */
+export function swipePick(el, get, onpick) {
+  const START = 14, STEP = 34;
+  let s = null, eat = false;
+  el.classList.add('swipe');
+  const paint = () => s.pop.replaceChildren(...[-2, -1, 0, 1, 2].map(d => {
+    const it = s.items[s.n + d];
+    return h('div' + (d ? '' : '.on'), {}, it && h('b', {}, it.label), it?.sub && h('small', {}, it.sub));
+  }));
+  el.addEventListener('pointerdown', e => { eat = false; if (!e.button) s = { y: e.clientY, p: e.pointerId }; });
+  el.addEventListener('pointermove', e => {
+    if (!s || e.pointerId !== s.p) return;
+    const d = s.y - e.clientY;
+    if (!s.pop) {
+      if (Math.abs(d) < 10) return;
+      Object.assign(s, get()); s.n = s.i;
+      const r = el.getBoundingClientRect();
+      el.setPointerCapture(e.pointerId);
+      s.pop = h('div.wheel', { 'aria-hidden': 'true', style: `left:${Math.max(8, r.left)}px;bottom:${innerHeight - r.top + 8}px` });
+      document.body.append(s.pop); paint();
+    }
+    const k = Math.abs(d) < START ? 0 : Math.sign(d) * (1 + Math.floor((Math.abs(d) - START) / STEP));
+    const n = Math.max(0, Math.min(s.items.length - 1, s.i + k));
+    if (n !== s.n) { s.n = n; paint(); navigator.vibrate?.(5); }
+  });
+  const end = e => {
+    if (!s || e.pointerId !== s.p) return;
+    const { pop, items, i, n } = s; s = null;
+    if (!pop) return;
+    pop.remove(); eat = true;
+    if (e.type === 'pointerup' && n !== i) onpick(items[n].id);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('click', e => { if (eat) { eat = false; e.stopImmediatePropagation(); } }, true);
+}
+
 /** Рядок тексту від людини; null — скасовано. */
 export function ask(title, value = '', ok = 'Готово') {
   return new Promise(res => {

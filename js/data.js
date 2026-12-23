@@ -18,13 +18,63 @@ export const TFS = [
   { id: '1W', label: '1Т', ms: 7 * DAY, period: ['week', 1], bn: '1w', by: 'W', ok: '1Wutc', g: 'Дні' },
   { id: '1M', label: '1М', ms: 30 * DAY, period: ['month', 1], bn: '1M', by: 'M', ok: '1Mutc', g: 'Дні' },
 ];
-export const tfOf = id => TFS.find(t => t.id === id) ?? TFS[5];
 
+// Свій інтервал: біржі дають лише стандартні, тому решту складаємо з менших свічок.
+export const UNITS = {
+  m: { t: 'хв', name: 'хвилин', ms: MIN, max: 1440, p: 'minute' }, h: { t: 'г', name: 'годин', ms: HOUR, max: 24, p: 'hour' },
+  D: { t: 'Д', name: 'днів', ms: DAY, max: 365, p: 'day' }, W: { t: 'Т', name: 'тижнів', ms: 7 * DAY, max: 52, p: 'week' }, M: { t: 'М', name: 'місяців', ms: 30 * DAY, max: 12, p: 'month' },
+};
+const made = new Map();
+function makeTf(id) {
+  const [, d, u] = /^([1-9]\d{0,3})([mhDWM])$/.exec(id) ?? [], n = +d, U = UNITS[u];
+  if (!U || n > U.max) return null;
+  if (u === 'm' && n % 60 === 0) return tfOf(n / 60 + 'h'); // 120 хвилин — це 2г
+  if (u === 'h' && n === 24) return tfOf('1D');
+  const ms = n * U.ms, base = ms < DAY && 'mh'.includes(u) ? TFS.filter(t => ms % t.ms === 0).at(-1) : tfOf('1' + u);
+  return { id, label: n + U.t, ms, period: [U.p, n], base, n: Math.round(ms / base.ms) };
+}
+export function tfOf(id) {
+  const t = TFS.find(x => x.id === id);
+  if (t) return t;
+  if (!made.has(id)) made.set(id, makeTf(String(id)));
+  return made.get(id) ?? TFS[5];
+}
+export const customTfs = () => { const a = load('tfs', []); return (Array.isArray(a) ? a : []).map(x => tfOf(x?.id)).filter((t, i, all) => t.base && all.indexOf(t) === i).sort((a, b) => a.ms - b.ms); };
+export const allTfs = () => [...TFS, ...customTfs()].sort((a, b) => a.ms - b.ms);
+/** Повертає таймфрейм або null, якщо такого інтервалу не буває. */
+export function addTf(n, u) {
+  if (!Number.isInteger(n) || n < 1 || n > UNITS[u].max) return null;
+  const t = tfOf(n + u);
+  if (t.base) save('tfs', [...customTfs().filter(x => x !== t), t].map(x => ({ id: x.id })));
+  return t;
+}
+export const removeTf = id => save('tfs', customTfs().filter(t => t.id !== id).map(t => ({ id: t.id })));
+
+const jan1 = y => Date.UTC(y, 0, 1);
+const monday1 = y => { const j = jan1(y); return j + ((8 - new Date(j).getUTCDay()) % 7) * DAY; };
+/** Початок складеної свічки. Як у TradingView: до доби — від 00:00 UTC, довші — від початку року. */
+function bucket(t, tf) {
+  const day = Math.floor(t / DAY) * DAY, d = new Date(t), y = d.getUTCFullYear(), step = from => from + Math.floor((t - from) / tf.ms) * tf.ms;
+  if (tf.base.ms < DAY) return step(day);
+  if (tf.base.id === '1D') return step(jan1(y));
+  if (tf.base.id === '1W') return step(monday1(y));
+  return Date.UTC(y, Math.floor(d.getUTCMonth() / tf.n) * tf.n, 1);
+}
 /** Кінець свічки (для відліку до закриття). */
 export function barEnd(ts, tf) {
-  if (tf.id !== '1M') return ts + tf.ms;
-  const d = new Date(ts);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  const d = new Date(ts), y = d.getUTCFullYear(), u = (tf.base ?? tf).id;
+  if (u === '1M') return Math.min(Date.UTC(y, d.getUTCMonth() + (tf.n ?? 1), 1), jan1(y + 1));
+  if (!tf.base) return ts + tf.ms;
+  return Math.min(ts + tf.ms, u === '1D' ? jan1(y + 1) : u === '1W' ? monday1(y + 1) : Math.floor(ts / DAY) * DAY + DAY);
+}
+function glue(bars, tf) {
+  const out = [];
+  for (const k of bars) {
+    const t = bucket(k.timestamp, tf), o = out.at(-1);
+    if (o?.timestamp !== t) { out.push({ ...k, timestamp: t }); continue; }
+    o.high = Math.max(o.high, k.high); o.low = Math.min(o.low, k.low); o.close = k.close; o.volume += k.volume;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- символи
@@ -99,7 +149,31 @@ const decs = s => { const m = /\.(\d*?)0*$/.exec(s); return m ? m[1].length : 0;
 const mk = (t, o, h, l, c, v) => ({ timestamp: +t, open: +o, high: +h, low: +l, close: +c, volume: +v });
 
 /** Свічки за зростанням часу; `end` — лише старші за цей час. */
-export async function fetchBars(id, tf, { end = null, limit = 1000 } = {}) {
+export const fetchBars = (id, tf, opt) => (tf.base ? fetchGlued(id, tf, opt) : fetchNative(id, tf, opt));
+
+let tail = null; // малі свічки, з яких зараз складається остання велика
+const tailKey = (id, tf) => id + '|' + tf.id;
+async function fetchGlued(id, tf, { end = null, limit = 1000 } = {}) {
+  const b = tf.base, P = EX[info(id).ex].fam === 'ok' ? 300 : 1000, want = (Math.min(limit, 500) + 1) * tf.n, size = Math.min(P, want);
+  const pages = b.ms > DAY ? 1 : Math.min(b.ms === DAY ? 3 : 8, Math.ceil(want / P));
+  const top = end ?? (Math.floor(Date.now() / b.ms) + 1) * b.ms;
+  const got = await Promise.allSettled(Array.from({ length: pages }, (_, i) => fetchNative(id, b, { end: i || end ? top - i * size * b.ms : null, limit: size })));
+  if (got[0].status === 'rejected') throw got[0].reason;
+  const all = new Map();
+  let more = false, prec = 0;
+  for (const g of got) {
+    if (g.status === 'rejected') { more = true; break; } // старіше дотягнеться при гортанні
+    g.value.bars.forEach(k => all.set(k.timestamp, k));
+    prec = Math.max(prec, g.value.prec); more = g.value.more;
+    if (!more) break;
+  }
+  const small = [...all.values()].sort((x, y) => x.timestamp - y.timestamp), bars = glue(small, tf);
+  if (more && bars.length > 1 && small[0].timestamp !== bars[0].timestamp) bars.shift(); // найстаріша ще неповна
+  if (!end && bars.length) { const at = bars.at(-1).timestamp; tail = { key: tailKey(id, tf), at, map: new Map(small.filter(k => k.timestamp >= at).map(k => [k.timestamp, k])) }; }
+  return { bars, prec, more };
+}
+
+async function fetchNative(id, tf, { end = null, limit = 1000 } = {}) {
   const { ex, sym } = info(id);
   let raw, full;
   if (ex === 'bn' || ex === 'bf') {
@@ -246,6 +320,16 @@ export const reviveAll = () => Object.values(S).forEach(s => s.revive());
 export const onReconnect = fn => Object.values(S).forEach(s => s.onOpen(fn));
 
 export function subBars(id, tf, cb) {
+  if (tf.base) {
+    const key = tailKey(id, tf);
+    return subBars(id, tf.base, k => {
+      const at = bucket(k.timestamp, tf);
+      if (tail?.key !== key || at < tail.at) return;
+      if (at > tail.at) tail = { key, at, map: new Map() };
+      tail.map.set(k.timestamp, k);
+      cb(glue([...tail.map.values()], tf)[0]);
+    });
+  }
   const { ex, sym } = info(id);
   if (ex === 'bn' || ex === 'bf') return S[ex].sub(`${sym.toLowerCase()}@kline_${tf.bn}`, ({ k }) => cb(mk(k.t, k.o, k.h, k.l, k.c, k.v)));
   if (ex === 'by' || ex === 'bs') return S[ex].sub(`kline.${tf.by}.${sym}`, d => d.forEach(k => cb(mk(k.start, k.open, k.high, k.low, k.close, k.volume))));

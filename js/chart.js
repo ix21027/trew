@@ -1,12 +1,13 @@
 // Графік: тема, індикатори, завантаження свічок і живе оновлення.
 import { fetchBars, subBars, onReconnect, barEnd, info, tfOf, FeedError } from './data.js';
 import { rgba } from './tools.js';
+import { opens } from './markets.js';
 
 const K = window.klinecharts, PANE = 'candle_pane';
 const FONT = '-apple-system, system-ui, Roboto, Arial, sans-serif';
 
 const BASE = {
-  up: '#089981', dn: '#f23645', draw: '#2962ff', area: '#2962ff', last: '#ffffff',
+  hl: '#142e61', up: '#089981', dn: '#f23645', draw: '#2962ff', area: '#2962ff', last: '#ffffff',
   rsi: '#7e57c2', band: 'rgba(126,87,194,.08)', k: '#2962ff', d: '#ff6d00', atr: '#b22833', hist: ['#26a69a', '#b2dfdb', '#ffcdd2', '#ff5252'],
 };
 export const THEMES = {
@@ -14,7 +15,7 @@ export const THEMES = {
   light: { ...BASE, name: 'Світла', bg: '#ffffff', text: '#0f0f0f', muted: '#6a6d78', grid: 'rgba(15,15,15,.06)', line: '#ebebeb', cross: '#9598a1', tag: '#0f0f0f' },
   // сірі й чорні свічки на фіолетовому; панелі навколо графіка темні (shell)
   violet: {
-    name: 'Фіолетова', bg: '#5c587d', shell: '#1f1f1f', text: '#100f1f', muted: '#100f1f', grid: 'rgba(16,15,31,.06)', line: '#514d70', cross: '#cfcddc', tag: '#142e61',
+    hl: '#142e61', name: 'Фіолетова', bg: '#5c587d', shell: '#1f1f1f', text: '#100f1f', muted: '#100f1f', grid: 'rgba(16,15,31,.06)', line: '#514d70', cross: '#cfcddc', tag: '#142e61',
     up: '#b8b8b8', dn: '#000000', wick: '#b8b8b8', val: '#100f1f', mark: '#b8b8b8', last: '#000000', draw: '#ffffff', area: '#ffffff', lift: true,
     rsi: '#e6dcff', band: 'rgba(255,255,255,.06)', k: '#a9cbff', d: '#fb9800', atr: '#ffb4ab', hist: ['#b8b8b8', '#8f8ca6', '#3a3750', '#000000'],
     lines: {
@@ -166,6 +167,80 @@ K.registerIndicator({
   calc: (d, { calcParams: [n] }) => rows(d.length, { v: rma(d.map((k, i) => (i ? Math.max(k.high - k.low, Math.abs(k.high - d[i - 1].close), Math.abs(k.low - d[i - 1].close)) : k.high - k.low)), n) }),
 });
 
+// ---------------------------------------------------------- мітки на шкалі
+
+const tags = { hl: true, ma: true, mk: true };
+const TAG_H = 18;
+/** Що показати на шкалі й на якій висоті: мітки розсуваються, щоб не закрити ціну й одна одну. */
+function tagList(yAxis, height) {
+  const list = chart.getDataList(), { from, to } = chart.getVisibleRange(), last = list.at(-1), out = [];
+  if (!last || to <= from) return out;
+  const add = (v, o) => { const y = yAxis.convertToPixel(v); if (Number.isFinite(y) && y >= 0 && y <= height) out.push({ v, y, at: y, ...o }); };
+  if (tags.hl) {
+    let hi = -Infinity, lo = Infinity;
+    for (let i = Math.max(0, from); i < Math.min(to, list.length); i++) { hi = Math.max(hi, list[i].high); lo = Math.min(lo, list[i].low); }
+    if (hi >= lo) { add(hi, { name: 'High', bg: theme.hl }); add(lo, { name: 'Low', bg: theme.hl }); }
+  }
+  if (tags.ma) for (const id of ['MA', 'EMA']) {
+    const ind = chart.getIndicators({ id: 'i_' + id })[0], r = ind?.result.at(-1);
+    if (r) ind.calcParams.forEach((_, i) => { const v = r[id.toLowerCase() + (i + 1)]; if (Number.isFinite(v)) add(v, { bg: ind.styles.lines[i].color }); });
+  }
+  // плашка ціни з відліком займає від −11 до +25 px навколо своєї лінії
+  const py = yAxis.convertToNicePixel(last.close), half = TAG_H / 2;
+  let edge = py - 11;
+  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y)) { t.at = Math.min(t.y, edge - half); edge = t.at - half; }
+  edge = py + 25;
+  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y)) { t.at = Math.max(t.y, edge + half); edge = t.at + half; }
+  return out.filter(t => t.at >= half && t.at <= height - half);
+}
+const tagText = (x, t, text, align) => ({
+  type: 'text', ignoreEvent: true, attrs: { x, y: t.at, text, align, baseline: 'middle' },
+  styles: { style: 'fill', color: lum(parseInt(t.bg.slice(1), 16)) > 0.3 ? '#000000' : '#ffffff', backgroundColor: t.bg, size: 11, family: FONT, weight: 'normal', borderSize: 0, borderRadius: 2, paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3 },
+});
+K.registerOverlay({
+  name: 'tags', totalStep: 2, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false,
+  createPointFigures: ({ yAxis, bounding }) => tagList(yAxis, bounding.height).filter(t => t.name).flatMap(t => [
+    { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: 0, y: t.y }, { x: bounding.width, y: t.y }] }, styles: { style: 'dashed', dashedValue: [1, 4], size: 1, color: theme.cross } },
+    tagText(bounding.width, t, t.name, 'right'),
+  ]),
+  createYAxisFigures: ({ yAxis, bounding }) => tagList(yAxis, bounding.height).map(t => tagText(0, t, num(t.v, chart.getSymbol()?.pricePrecision ?? 2), 'left')),
+});
+// Відкриття ринків: вертикаль на свічці, всередині якої ринок відкрився.
+K.registerOverlay({
+  name: 'markets', totalStep: 2, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false,
+  createPointFigures({ xAxis, bounding }) {
+    const list = chart.getDataList(), { from, to } = chart.getVisibleRange(), last = list.length - 1, ms = cur.tf?.ms;
+    if (!tags.mk || last < 0 || ms >= 864e5) return [];
+    const perDay = (864e5 / ms) * chart.getBarSpace().bar;
+    if (perDay < 60) return []; // дрібно: лінії злилися б
+    const a = list[Math.min(Math.max(0, from), last)].timestamp, out = [];
+    let i = Math.max(0, from);
+    for (const { t, mk } of opens(a, list[last].timestamp + Math.max(1, to - last + 60) * ms).sort((x, y) => x.t - y.t)) {
+      while (i < last && list[i + 1].timestamp <= t) i++;
+      const x = xAxis.convertToPixel(i < last ? i : last + Math.floor((t - list[last].timestamp) / ms));
+      if (x < 0 || x > bounding.width) continue;
+      out.push({ type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x, y: 0 }, { x, y: bounding.height }] }, styles: { style: 'dashed', dashedValue: [2, 4], size: 1, color: rgba(theme.cross, 0.45) } });
+      out.push({ type: 'text', ignoreEvent: true, attrs: { x: x + 2, y: bounding.height - 2, text: perDay < 160 ? mk.name[0] : mk.name, align: 'left', baseline: 'bottom' }, styles: { style: 'fill', color: theme.text, size: 10, family: FONT, weight: 'normal', borderSize: 0, backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0 } });
+    }
+    return out;
+  },
+});
+/** Часовий пояс осі; денні й довші свічки завжди за UTC, бо відкриваються о 00:00 UTC. */
+let zone = 'UTC';
+export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const useZone = () => chart.setTimezone(cur.tf?.ms >= 864e5 || zone === 'UTC' ? 'UTC' : zone === 'local' ? localZone() : zone);
+export function setZone(z) { zone = z; useZone(); }
+export function setTags(o) { Object.assign(tags, o); chart.setStyles(styles(theme, look)); }
+
+/** Легенда середніх: лише періоди кольором лінії, а значення — коли водиш прицілом. */
+const maLegend = ({ indicator: ind, crosshair: c }) => ({
+  name: ind.shortName, calcParamsText: '', features: [],
+  legends: ind.calcParams.map((n, i) => {
+    const color = ind.styles.lines[i].color, v = c.paneId ? ind.result[c.dataIndex]?.[ind.name.toLowerCase() + (i + 1)] : null;
+    return { title: { text: String(n) + (v ? ' ' : ''), color }, value: { text: v ? num(v, chart.getSymbol()?.pricePrecision ?? 2) : '', color } };
+  }),
+});
+
 // ------------------------------------------------------------------ стиль
 
 const txt = (o = {}) => ({ family: FONT, weight: 'normal', size: 11, ...o });
@@ -180,7 +255,7 @@ function styles(t, type) {
       bar: { upColor: up, downColor: dn, noChangeColor: up, upBorderColor: up, downBorderColor: dn, noChangeBorderColor: up, upWickColor: wu, downWickColor: wd, noChangeWickColor: wu },
       area: { lineColor: t.area, lineSize: 2, backgroundColor: [{ offset: 0, color: rgba(t.area, 0.02) }, { offset: 1, color: rgba(t.area, 0.25) }], point: { animation: false, color: t.area } },
       priceMark: {
-        high: { ...txt({}), color: t.muted, textSize: 11, textFamily: FONT }, low: { color: t.muted, textSize: 11, textFamily: FONT },
+        high: { show: !tags.hl, color: t.muted, textSize: 11, textFamily: FONT }, low: { show: !tags.hl, color: t.muted, textSize: 11, textFamily: FONT },
         last: {
           upColor: t.mark ?? up, downColor: t.mark ?? dn, noChangeColor: t.mark ?? up, line: { style: 'dashed', dashedValue: [2, 3] }, text: { ...txt({ size: 12 }), color: t.last },
           extendTexts: [{ show: true, style: 'fill', updateInterval: 1000, position: 'below_price', ...txt(), color: t.last, paddingLeft: 4, paddingRight: 4, paddingTop: 1, paddingBottom: 4, borderStyle: 'solid', borderSize: 0, borderColor: 'transparent', borderDashedValue: [2, 2], borderRadius: 2, backgroundColor: null }],
@@ -270,6 +345,8 @@ export function create(el, h) {
     unsubscribeBar() { off?.(); off = null; push = null; },
   });
   freePan();
+  chart.createOverlay({ name: 'tags', id: '__tags', paneId: PANE, lock: true, zLevel: -1, points: [{ timestamp: Date.now(), value: 1 }] });
+  chart.createOverlay({ name: 'markets', id: '__markets', paneId: PANE, lock: true, zLevel: -2, points: [{ timestamp: Date.now(), value: 1 }] });
   onReconnect(() => { if (Date.now() - loadedAt > 3000) catchUp(); });
   return chart;
 }
@@ -303,8 +380,7 @@ export async function show(id, tfId) {
   if (!same) hooks.leave();
   quiet = true;
   cur.id = id; cur.tf = tf;
-  // денні й довші свічки відкриваються о 00:00 UTC — підписуємо їх датою UTC
-  chart.setTimezone(tf.ms >= 86400e3 ? 'UTC' : Intl.DateTimeFormat().resolvedOptions().timeZone);
+  useZone();
   chart.setSymbol({ ticker: s.ticker, ex: s.exName, tf: tf.label, pricePrecision: r.prec, volumePrecision: 2 });
   quiet = false;
   chart.setPeriod({ type: tf.period[0], span: tf.period[1] });
@@ -363,8 +439,9 @@ function freePan() {
   };
 }
 
+let look = 'candle_solid';
 export function setTheme(name, type) {
-  theme = THEMES[name];
+  theme = THEMES[name]; look = type;
   chart.setStyles(styles(theme, type));
   if (shown) setIndicators(shown); // лінії індикаторів теж беруть кольори з палітри
 }
@@ -378,7 +455,7 @@ export function setIndicators(state) {
     const have = chart.getIndicators({ id: iid }).length > 0;
     if (!want) { if (have) chart.removeIndicator({ id: iid }); continue; }
     const st = def.colors ? { styles: { lines: (theme.lines?.[id] ?? def.colors).map(color => ({ style: 'solid', smooth: false, size: 1.5, dashedValue: [2, 2], color })) } } : {};
-    const conf = { name: def.kl, id: iid, paneId, ...(def.def ? { calcParams: want } : {}), ...st };
+    const conf = { name: def.kl, id: iid, paneId, ...(def.def ? { calcParams: want } : {}), ...(def.max ? { createTooltipDataSource: maLegend } : {}), ...st };
     if (have) chart.overrideIndicator(conf);
     else {
       chart.createIndicator(conf, true);

@@ -1,7 +1,7 @@
 // Локальне сховище. Усе живе в браузері; у кожного профілю — власний набір ключів.
 const P = 'trew:';
 const GLOBAL = /^(profiles|profile|sym|quotes)$/; // спільне для всіх профілів: їх перелік і кеші бірж
-const USER = /^(lists|list|ind|styles|theme|magnet|view|d:.+)$/; // те, що створила людина
+const USER = /^(lists|list|ind|styles|theme|magnet|view|tfs|d:.+)$/; // те, що створила людина
 
 let onFull = () => {};
 export const setFullHandler = f => { onFull = f; };
