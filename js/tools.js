@@ -125,12 +125,12 @@ function vprofile(c, m, e) {
   if (!p) return [line([{ x: x0, y: Math.min(...ys) }, { x: x1, y: Math.min(...ys) }, { x: x1, y: Math.max(...ys) }, { x: x0, y: Math.max(...ys) }, { x: x0, y: Math.min(...ys) }], { c: s.c, w: 1, d: 1 })];
   const full = Math.max(8, (x1 - x0) * 0.6), top = e.y(p.lo + p.step * p.n), low = e.y(p.lo), out = [box2(x0, top, x1, low, rgba(e.up, 0.05), false)];
   for (let i = 0; i < p.n; i++) {
-    const y1 = e.y(p.lo + i * p.step), y0 = e.y(p.lo + (i + 1) * p.step), gap = y1 - y0 > 3 ? 1 : 0, k = i >= p.va[0] && i <= p.va[1] ? 0.75 : 0.32, u = full * p.up[i] / p.max, d = full * p.dn[i] / p.max;
+    const [y0, y1] = [e.y(p.lo + i * p.step), e.y(p.lo + (i + 1) * p.step)].sort((a, b) => a - b), gap = y1 - y0 > 3 ? 1 : 0, k = i >= p.va[0] && i <= p.va[1] ? 0.75 : 0.32, u = full * p.up[i] / p.max, d = full * p.dn[i] / p.max;
     if (u > 0) out.push(box2(x0, y0, x0 + u, y1 - gap, rgba(e.up, k), true));
     if (d > 0) out.push(box2(x0 + u, y0, x0 + u + d, y1 - gap, rgba(e.dn, k), true));
   }
   const col = e.ink(s.c), y = e.y(p.price), xe = s.ext ? Math.max(e.w, x1) : x1, poc = [{ x: x0, y }, { x: xe, y }], dev = s.dpoc ? e.steps(p.dev, x0, x1) : [];
-  if (s.va) for (const [v, t, up] of [[p.vah, 'VAH', 1], [p.val, 'VAL', 0]]) { const yy = e.y(v); out.push(line([{ x: x0, y: yy }, { x: xe, y: yy }], { c: col, w: 1, d: 1 }), label(Math.min(xe, e.w) - 4, yy + (up ? -3 : 3), `${t} ${e.fmt(v)}`, col, 'right', up ? 'bottom' : 'top')); }
+  if (s.va) for (const [v, t, up] of [[p.vah, 'VAH', !e.inv], [p.val, 'VAL', e.inv]]) { const yy = e.y(v); out.push(line([{ x: x0, y: yy }, { x: xe, y: yy }], { c: col, w: 1, d: 1 }), label(Math.min(xe, e.w) - 4, yy + (up ? -3 : 3), `${t} ${e.fmt(v)}`, col, 'right', up ? 'bottom' : 'top')); }
   // облямівка кольору тла відділяє лінію від стовпців; підпис POC лягає зверху
   if (dev.length) { const w = Math.max(1, s.w - 0.5); out.push(line(dev, { c: rgba(e.bg, 0.75), w: w + 2, d: 0 }), line(dev, { c: col, w, d: 0 })); }
   out.push(line(poc, s, { color: col }), s.ext ? tag(e, e.w - 2, y, `POC ${e.fmt(p.price)}`, col, 'right') : tag(e, x1 + 3, y, `POC ${e.fmt(p.price)}`, col, 'left'));
@@ -147,7 +147,7 @@ function avwap(c, m, e) {
 /** Лонг і шорт: точки — вхід, ціль (і правий край), стоп. */
 function position(c, m, e) {
   if (c.length < 3) return [];
-  const [p, t, s] = m.pts, x0 = c[0].x, x1 = c[1].x, mid = (x0 + x1) / 2, up = t.v >= p.v, G = '#089981', R = '#f23645';
+  const [p, t, s] = m.pts, x0 = c[0].x, x1 = c[1].x, mid = (x0 + x1) / 2, up = (t.v >= p.v) !== e.inv, G = '#089981', R = '#f23645';
   const win = Math.abs(t.v - p.v), loss = Math.abs(s.v - p.v), above = up ? 'bottom' : 'top', below = up ? 'top' : 'bottom', d = up ? -4 : 4;
   return [
     box2(x0, c[0].y, x1, c[1].y, rgba(G, 0.2)), box2(x0, c[0].y, x1, c[2].y, rgba(R, 0.2)),
@@ -170,7 +170,7 @@ const side = k => ({ // ціль і стоп не переходять чере�
 /** Вимір: різниця ціни, свічки, час і обсяг між двома точками. */
 function measure(c, m, e) {
   if (c.length < 2) return [];
-  const [a, b] = c, [p, q] = m.pts, dv = q.v - p.v, up = dv >= 0, col = up ? '#2962ff' : '#f23645', midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2, L = 6, sx = Math.sign(b.x - a.x) || 1, sy = Math.sign(b.y - a.y) || 1, s = { c: e.ink(col), w: 1, d: 0 }, i = e.span(m);
+  const [a, b] = c, [p, q] = m.pts, dv = q.v - p.v, up = (dv >= 0) !== e.inv, col = dv >= 0 ? '#2962ff' : '#f23645', midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2, L = 6, sx = Math.sign(b.x - a.x) || 1, sy = Math.sign(b.y - a.y) || 1, s = { c: e.ink(col), w: 1, d: 0 }, i = e.span(m);
   const y = b.y + (up ? -8 : 8), base = up ? 'bottom' : 'top', far = up ? -20 : 20;
   return [
     box2(a.x, a.y, b.x, b.y, rgba(col, 0.16)),

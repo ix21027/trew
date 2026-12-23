@@ -10,7 +10,7 @@ import * as D from './draw.js';
 import * as L from './lists.js';
 
 const $ = s => document.querySelector(s);
-const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, hl: true, ma: true, mk: true, tz: 'UTC', ...load('view', {}) };
+const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', ...load('view', {}) };
 if (!['UTC', 'local', ...MARKETS.map(m => m.id)].includes(view.tz)) view.tz = 'UTC';
 if (!validId(view.id)) view.id = 'bf:BTCUSDT';
 let ind = load('ind', { VOL: true, EMA: [25, 60, 120, 240] }), themeMode = load('theme', 'auto');
@@ -227,12 +227,13 @@ function timeSheet() {
 }
 
 function moreSheet() {
-  const restyle = () => { saveView(); applyTheme(); };
+  const restyle = () => { saveView(); applyTheme(); }, scale = o => { Object.assign(view, o); saveView(); C.setScale(o); $('#auto').hidden = C.isAuto(); };
   const s = sheet(info(C.cur.id ?? view.id).ticker, h('div', {},
     h('button.row', { type: 'button', onclick: () => { s.shut(); L.addTo(C.cur.id ?? view.id); } }, icon('plus'), h('span', {}, tr('Додати у список'))),
     h('div.fl', {}, h('span', {}, tr('Вигляд')), segmented([['candle_solid', tr('Свічки')], ['candle_up_stroke', tr('Порожні')], ['ohlc', tr('Бари')], ['area', tr('Лінія')]], view.type, t => { view.type = t; restyle(); }, tr('Вигляд'))),
     themeRow(() => { s.shut(); themeSheet(); }),
-    toggle(tr('Логарифмічна шкала'), view.log, v => { view.log = v; saveView(); C.setLog(v); }),
+    toggle(tr('Інвертувати графік'), view.inv, inv => scale({ inv })),
+    toggle(tr('Логарифмічна шкала'), view.log, log => scale({ log })),
     h('button.row', { type: 'button', onclick: () => { s.shut(); timeSheet(); } }, h('span', {}, tr('Час і відкриття ринків')), h('span.sp'), h('b', {}, $('#zone').textContent), icon('down')),
     toggle(tr('High і Low на шкалі'), view.hl, hl => { view.hl = hl; saveView(); C.setTags({ hl }); }),
     toggle(tr('MA на шкалі'), view.ma, ma => { view.ma = ma; saveView(); C.setTags({ ma }); })));
@@ -335,17 +336,17 @@ function boot() {
   applyTheme();
   C.setTags({ hl: view.hl, ma: view.ma, mk: view.mk });
   C.setZone(view.tz); zoneLabel(); $('#zone').addEventListener('click', timeSheet);
-  if (view.log) C.setLog(true);
+  C.setScale({ log: view.log, inv: view.inv });
   C.setIndicators(ind);
 
   $('#tools').append(
-    h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
-    h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
+    btn('dots', tr('Ще'), moreSheet), btn('undo', tr('Скасувати дію'), D.undo), btn('redo', tr('Повернути дію'), D.redo),
     h('span.sp'),
     btn('fib', TOOLS.fib.name, () => (D.activeTool() === 'fib' ? D.stop() : D.start('fib'))),
     btn('pencil', tr('Малювання'), () => (D.activeTool() && D.activeTool() !== 'fib' ? D.stop() : drawSheet())), btn('fx', tr('Індикатори'), indSheet),
-    btn('undo', tr('Скасувати дію'), D.undo), btn('redo', tr('Повернути дію'), D.redo), btn('dots', tr('Ще'), moreSheet));
-  const [, , , fib, draw, , un, re] = $('#tools').children;
+    h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
+    h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)));
+  const [, un, re, , fib, draw] = $('#tools').children;
   fib.id = 'b-fib'; draw.id = 'b-draw'; un.id = 'b-undo'; re.id = 'b-redo';
   swipePick($('#b-sym'), () => {
     const id = C.cur.id ?? view.id, ids = L.current().items, all = ids.includes(id) ? ids : [id, ...ids];

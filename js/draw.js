@@ -2,7 +2,7 @@
 import { load, save } from './store.js';
 import { TOOLS, COARSE, defaults } from './tools.js';
 import { h } from './ui.js';
-import { ink, drawColor, cur, ends, onColor } from './chart.js';
+import { ink, drawColor, cur, ends, onColor, inverted } from './chart.js';
 import { barEnd, tfOf, fetchRange } from './data.js';
 import { tr } from './i18n.js';
 
@@ -13,7 +13,7 @@ let magnet = load('magnet', 'weak'); // off | weak | strong
 const items = new Map();
 let undoS = [], redoS = [], lastJson = '[]', clicked = false;
 
-const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v), ink, on: onColor, ...ends(), range: rangeOf, steps: stepsOf, vwap: vwapOf, span: spanOf });
+const env = b => ({ w: b.width, h: b.height, inv: inverted(), y: v => px({ v }).y, fmt: v => fmtPrice(v), ink, on: onColor, ...ends(), range: rangeOf, steps: stepsOf, vwap: vwapOf, span: spanOf });
 export const fmtPrice = v => {
   const p = chart.getSymbol()?.pricePrecision ?? 2;
   return v.toFixed(p).replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
@@ -377,8 +377,8 @@ function dropPoint() {
 async function finish(pts) {
   const t = tool, s = styleFor(t), b = box();
   pts = pts.map(p => ({ ...p }));
-  if (TOOLS[t].expand) pts = TOOLS[t].expand(pts[0], (dx, dy) => { // решту точок ставимо від першої: dx у пікселях, dy — частка висоти
-    const q = chart.convertFromPixel([{ x: px(pts[0]).x + dx, y: Math.max(4, Math.min(b.height - 4, px(pts[0]).y + dy * b.height)) }], { paneId: PANE })[0];
+  if (TOOLS[t].expand) pts = TOOLS[t].expand(pts[0], (dx, dy) => { // решту точок ставимо від першої: dx у пікселях, dy — частка висоти в бік дешевшого
+    const q = chart.convertFromPixel([{ x: px(pts[0]).x + dx, y: Math.max(4, Math.min(b.height - 4, px(pts[0]).y + (inverted() ? -dy : dy) * b.height)) }], { paneId: PANE })[0];
     return { t: dx ? q.timestamp : pts[0].t, v: q.value };
   });
   stop();

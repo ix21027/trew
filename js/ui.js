@@ -142,7 +142,7 @@ export function swipePick(el, get, onpick) {
       s.down = Math.max(TIGHT, Math.min(STEP, (s.room - TIGHT - SLACK) / Math.max(1, s.i - 1)));
       const r = el.getBoundingClientRect();
       el.setPointerCapture(e.pointerId);
-      s.pop = h('div.wheel', { 'aria-hidden': 'true', style: `left:${Math.max(8, r.left)}px;bottom:${innerHeight - r.top + 8}px` });
+      s.pop = h('div.wheel', { 'aria-hidden': 'true', style: `right:${Math.max(8, innerWidth - r.right)}px;bottom:${innerHeight - r.top + 8}px` });
       document.body.append(s.pop); paint();
     }
     const k = steps(d), g = Math.sign(k - s.k);

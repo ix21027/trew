@@ -200,9 +200,10 @@ function tagList(yAxis, height) {
   // плашка ціни з відліком займає від −11 до +25 px навколо своєї лінії
   const py = yAxis.convertToNicePixel(last.close), half = TAG_H / 2;
   let edge = py - 11;
-  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y || a.v - b.v)) { t.at = Math.min(Math.max(t.y, half), edge - half); edge = t.at - half; }
+  const s = scale.inv ? -1 : 1; // на перевернутій шкалі вище стоїть менша ціна
+  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y || s * (a.v - b.v))) { t.at = Math.min(Math.max(t.y, half), edge - half); edge = t.at - half; }
   edge = py + 25;
-  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y || b.v - a.v)) { t.at = Math.max(Math.min(t.y, height - half), edge + half); edge = t.at + half; }
+  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y || s * (b.v - a.v))) { t.at = Math.max(Math.min(t.y, height - half), edge + half); edge = t.at + half; }
   return out.filter(t => t.at >= half && t.at <= height - half);
 }
 const tagText = (x, t, text, align) => ({
@@ -334,6 +335,7 @@ function formatDate({ timestamp: ts, template, type }) {
 }
 
 const BAR = 7, LIMIT = { min: 1, max: 60 }; // звична ширина свічки та її межі
+const GAP = [0.18, 0.2]; // вільне місце над свічками й під ними: унизу стоїть обсяг
 /** Подвійний дотик по шкалі часу повертає звичний масштаб і останню свічку, як у TradingView. Для шкали ціни це вміє бібліотека. */
 function timeAxisTaps(el) {
   let down = null, last = null;
@@ -351,7 +353,7 @@ function timeAxisTaps(el) {
 export function create(el, h) {
   hooks = h;
   K.registerLocale('uk', { time: '', open: '', high: '', low: '', close: '', volume: '', change: '', turnover: '', second: tr('с'), minute: tr('хв'), hour: tr('г'), day: tr('Д'), week: tr('Т'), month: tr('М'), year: tr('Р') });
-  chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: LIMIT, yAxis: { gap: { top: 0.18, bottom: 0.2 } } } });
+  chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: LIMIT, yAxis: { gap: { top: GAP[0], bottom: GAP[1] } } } });
   chart.setBarSpace(BAR);
   timeAxisTaps(el);
   chart.setOffsetRightDistance(56);
@@ -464,7 +466,7 @@ function freePan() {
     // з автошкали сходимо лише від явно вертикального руху
     if (g.y0 === null && Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx) * 1.2) g.y0 = e.y;
     if (g.y0 !== null) {
-      const r = g.r, d = ((e.y - g.y0) / widget.getBounding().height) * r.realRange;
+      const r = g.r, d = ((e.y - g.y0) / widget.getBounding().height) * r.realRange * (y.reverse ? -1 : 1);
       const realFrom = r.realFrom + d, realTo = r.realTo + d, p = { range: r };
       const from = y.realValueToValue(realFrom, p), to = y.realValueToValue(realTo, p);
       const displayFrom = y.realValueToDisplayValue(realFrom, p), displayTo = y.realValueToDisplayValue(realTo, p);
@@ -567,7 +569,20 @@ export function setTheme(name, type) {
   chart.setStyles(styles(theme, type));
   if (shown) setIndicators(shown); // лінії індикаторів теж беруть кольори з палітри
 }
-export const setLog = on => chart.overrideYAxis({ paneId: PANE, name: on ? 'logarithm' : 'normal' });
+const scale = { log: false, inv: false };
+export const inverted = () => scale.inv;
+/**
+ * Логарифмічна й перевернута шкала цін. Для іншої назви бібліотека створює нову вісь із власними полями й напрямом,
+ * тому задаємо все разом. Поля в неї прив’язані до ціни: top — з боку дорожчого, тож на перевернутій міняються місцями.
+ */
+export function setScale(o) {
+  // зсунуту руками шкалу бібліотека скидає в автоматичну; переворот має лишити той самий проміжок цін
+  const keep = (o.log ?? scale.log) === scale.log && !isAuto() ? { ...axis().getRange() } : null;
+  Object.assign(scale, o);
+  const [top, bottom] = scale.inv ? [GAP[1], GAP[0]] : GAP;
+  chart.overrideYAxis({ paneId: PANE, name: scale.log ? 'logarithm' : 'normal', reverse: scale.inv, gap: { top, bottom } });
+  if (keep) { axis().setRange(keep); chart.resize(); }
+}
 
 let shown = null;
 export function setIndicators(state) {
