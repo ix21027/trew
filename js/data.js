@@ -63,7 +63,10 @@ function bucket(t, tf) {
   if (tf.base.ms < DAY) return step(day);
   const unit = tf.unit ?? tf.base.id, months = tf.months ?? tf.n;
   if (unit === '1D') return step(jan1(y));
-  if (unit === '1W') return step(monday1(y));
+  if (unit === '1W') { // рік — за понеділком: перші дні січня належать ще грудневому тижню
+    const mon = day - ((new Date(day).getUTCDay() + 6) % 7) * DAY, from = monday1(new Date(mon).getUTCFullYear());
+    return from + Math.floor((mon - from) / tf.ms) * tf.ms;
+  }
   return Date.UTC(y, Math.floor(d.getUTCMonth() / months) * months, 1);
 }
 /** Bitstamp не віддає тижнів і місяців, тож для нього вони складаються з днів. */
@@ -249,10 +252,10 @@ export async function fetchQuote(id) {
     const [j] = await byGet(`/v5/market/tickers?category=${ex === 'by' ? 'linear' : 'spot'}&symbol=${sym}`);
     return { p: j.lastPrice, o: +j.prevPrice24h };
   }
-  if (ex === 'bt') { // тикер Bitstamp стороннім сторінкам закрито, доба чвертями години дає те саме
-    const k = await btGet(sym, 900, 97);
-    if (!k.length) throw new FeedError('symbol');
-    return { p: k.at(-1)[4], o: +k[0][1] };
+  if (ex === 'bt') { // тикер Bitstamp стороннім сторінкам закрито: беремо хвилинні свічки, теперішню й добу тому
+    const [now, was] = await Promise.all([btGet(sym, 60, 1), btGet(sym, 60, 1, Date.now() - DAY)]);
+    if (!now.length) throw new FeedError('symbol');
+    return { p: now[0][4], o: +(was[0]?.[1] ?? 0) };
   }
   const [j] = await okGet('/api/v5/market/ticker?instId=' + sym);
   return { p: j.last, o: +j.open24h };
@@ -440,10 +443,10 @@ export function subQuote(id, cb) {
     });
   }
   if (ex === 'bt') { // ціна — з угод, ціну добу тому перепитуємо раз на 5 хвилин
-    let o = 0, at = 0;
+    let o = null, at = 0;
     const day = () => { at = Date.now(); fetchQuote(id).then(q => { o = q.o; cb(q); }, () => { at -= 240e3; }); };
     day();
-    return S.bt.sub('live_trades_' + btSym(sym), d => { if (Date.now() - at > 300e3) day(); if (o) cb({ p: d.price_str, o }); });
+    return S.bt.sub('live_trades_' + btSym(sym), d => { if (Date.now() - at > 300e3) day(); if (o !== null) cb({ p: d.price_str, o }); });
   }
   return S.okt.sub('tickers|' + sym, ([d]) => cb({ p: d.last, o: +d.open24h }));
 }
