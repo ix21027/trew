@@ -2,7 +2,7 @@
 import { load, save, dump, parse, merge, contents, profiles, addProfile, renameProfile, removeProfile, useProfile, setFullHandler } from './store.js';
 import { tr, lang, locale } from './i18n.js';
 import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
-import { TOOLS, DASH } from './tools.js';
+import { TOOLS, DASH, rgba } from './tools.js';
 import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet } from './ui.js';
 import * as C from './chart.js';
 import { MARKETS, nextOpen, offset } from './markets.js';
@@ -10,12 +10,13 @@ import * as D from './draw.js';
 import * as L from './lists.js';
 
 const $ = s => document.querySelector(s);
-const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', side: 'right', beside: 'sym', favTf: ['15m', '1h', '4h', '1D'], quick: 'fib', favs: ['fib'], ...load('view', {}) };
+const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', side: 'right', beside: 'sym', favTf: ['15m', '1h', '4h', '1D'], quick: 'fib', favs: ['fib'], accent: '', ...load('view', {}) };
 if (!['UTC', 'local', ...MARKETS.map(m => m.id)].includes(view.tz)) view.tz = 'UTC';
 if (!validId(view.id)) view.id = 'bf:BTCUSDT';
 view.favs = (Array.isArray(view.favs) ? view.favs : []).filter(t => Object.hasOwn(TOOLS, t));
 if (!Object.hasOwn(TOOLS, view.quick)) view.quick = 'fib';
 if (!Array.isArray(view.favTf)) view.favTf = [];
+if (!/^#[0-9a-f]{6}$/i.test(view.accent)) view.accent = '';
 let ind = load('ind', { VOL: true, EMA: [25, 60, 120, 240] }), themeMode = load('theme', 'auto');
 if (!C.THEMES[themeMode]) themeMode = 'auto';
 const wide = matchMedia('(min-width: 900px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
@@ -369,12 +370,34 @@ function themeSheet() {
     return h('button.row' + (m === themeMode ? '.on' : ''), { type: 'button', 'aria-pressed': String(m === themeMode), onclick: () => { themeMode = m; save('theme', m); applyTheme(); paint(); } }, pic, h('span', {}, C.THEMES[m]?.name ?? tr('Як у системі')));
   }));
   paint();
-  sheet(tr('Кольори'), box);
+  sheet(tr('Кольори'), h('div', {}, box, h('h3', {}, tr('Акцентний колір')), accentPick()));
+}
+const ACCENTS = ['#2962ff', '#5c6bc0', '#673ab7', '#9c27b0', '#e91e63', '#f23645', '#ff6d00', '#ff9800', '#ffeb3b', '#8bc34a', '#4caf50', '#089981', '#00bcd4', '#80cbc4', '#ffffff'];
+/** Перший — типовий: з ним діють відтінки з app.css. Останній відкриває палітру телефона. */
+function accentPick() {
+  const own = h('input', { type: 'color', value: view.accent || ACCENTS[0], 'aria-label': tr('Свій колір'), oninput: () => set(own.value) }), any = h('label', {}, own);
+  const box = h('div.sw', { role: 'group', 'aria-label': tr('Акцентний колір') }, ACCENTS.map(c => h('button', { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => set(c) })), any);
+  const mark = () => {
+    const now = view.accent || ACCENTS[0], i = ACCENTS.indexOf(now);
+    [...box.children].forEach((e, k) => { const on = k === (i < 0 ? ACCENTS.length : i); e.classList.toggle('on', on); if (e !== any) e.setAttribute('aria-pressed', String(on)); });
+    any.style.setProperty('--c', i < 0 ? now : 'transparent');
+  };
+  const set = c => { view.accent = c === ACCENTS[0] ? '' : c; saveView(); applyAccent(); mark(); };
+  mark();
+  return box;
+}
+/** Заливка, напис на ній, той самий колір для написів на панелі й бліде тло під ними. Надто схожий на тло колір зсувається, доки його не видно. */
+function applyAccent() {
+  const el = document.documentElement, panel = getComputedStyle(el).getPropertyValue('--panel').trim();
+  const fill = view.accent && C.visible(view.accent, panel, 1.8), text = fill && C.visible(fill, panel, 4.5);
+  const v = { '--accent': fill, '--on-a': fill && C.onColor(fill), '--knob': fill && C.onColor(fill, 0.6), '--on-t': text, '--on': text && rgba(text, themeName(themeMode) === 'light' ? 0.1 : 0.16) };
+  for (const k in v) el.style.setProperty(k, v[k]);
 }
 function applyTheme() {
   const name = themeName(themeMode);
   document.documentElement.dataset.theme = name;
   $('meta[name=theme-color]').content = C.THEMES[name].shell ?? C.THEMES[name].bg;
+  applyAccent();
   C.setTheme(name, view.type);
 }
 

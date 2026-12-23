@@ -26,7 +26,7 @@ const EN = {
   // малювання
   'Малювання': 'Drawing', 'Малюй пальцем по графіку': 'Draw on the chart with your finger', 'Веди й торкнись': 'Drag, then tap', 'Точка {0} з {1}: веди й торкнись': 'Point {0} of {1}: drag, then tap',
   'Магніт вимкнено': 'Magnet off', 'Магніт: слабкий': 'Magnet: weak', 'Магніт: сильний': 'Magnet: strong', 'Скасувати': 'Cancel',
-  'Виділена фігура': 'Selected drawing', 'Колір': 'Color', 'Товщина': 'Width', 'Розмір': 'Size', 'Вигляд лінії': 'Line style', 'Лінія': 'Line', 'Суцільна': 'Solid', 'Штрих': 'Dashed', 'Крапки': 'Dotted',
+  'Виділена фігура': 'Selected drawing', 'Колір': 'Color', 'Акцентний колір': 'Accent color', 'Свій колір': 'Custom color', 'Товщина': 'Width', 'Розмір': 'Size', 'Вигляд лінії': 'Line style', 'Лінія': 'Line', 'Суцільна': 'Solid', 'Штрих': 'Dashed', 'Крапки': 'Dotted',
   '{0}: налаштування': '{0}: settings', 'Копія': 'Copy', 'Закріпити': 'Lock', 'Відкріпити': 'Unlock', 'Видалити': 'Delete', 'Заливка': 'Fill',
   'Продовжити праворуч': 'Extend right', 'Продовжити ліворуч': 'Extend left', 'Розвернути рівні': 'Reverse levels', 'Рівень {0}': 'Level {0}', 'Значення рівня': 'Level value', 'Змінити знак': 'Change sign',
   'Усі малюнки': 'All drawings', 'Сховати': 'Hide', 'Малюнки видалено': 'Drawings deleted', 'Повернути': 'Undo', 'Видалити всі ({0})': 'Delete all ({0})',

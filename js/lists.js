@@ -140,13 +140,13 @@ function swipe(el, face) {
       if (Math.abs(dx) < 8) return;
       s.on = true; face.setPointerCapture(e.pointerId); face.swiped = true;
       body.querySelectorAll('.wl .open').forEach(o => o !== el && o.classList.remove('open'));
-      el.classList.add('sw');
+      el.classList.add('slide');
     }
     s.dx = Math.max(-110, Math.min(0, s.was + dx));
     face.style.transform = `translateX(${s.dx}px)`;
   });
   const end = () => {
-    if (s?.on) { face.style.transform = ''; el.classList.remove('sw'); el.classList.toggle('open', s.dx < -40); }
+    if (s?.on) { face.style.transform = ''; el.classList.remove('slide'); el.classList.toggle('open', s.dx < -40); }
     s = null;
   };
   face.addEventListener('pointerup', end);

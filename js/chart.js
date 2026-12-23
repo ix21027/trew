@@ -29,17 +29,19 @@ export const THEMES = {
 let theme = THEMES.dark;
 export const drawColor = () => theme.draw;
 
-/** На фіолетовому тлі тьмяні кольори рівнів висвітлюються, доки їх не стане видно. */
 const lum = n => [16, 8, 0].reduce((s, sh, i) => { const v = ((n >> sh) & 255) / 255; return s + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+/** Той самий колір, зсунутий до білого (на світлому тлі — до чорного), доки контраст із тлом не досягне ratio. */
+export function visible(hex, back, ratio) {
+  const bg = lum(parseInt(back.slice(1), 16)) + 0.05, to = bg < 0.4 ? 255 : 0;
+  let n = parseInt(hex.slice(1), 16);
+  for (let i = 0; i < 20 && (to ? (lum(n) + 0.05) / bg : bg / (lum(n) + 0.05)) < ratio; i++) n = [16, 8, 0].reduce((o, sh) => { const v = (n >> sh) & 255; return o | (Math.round(v + (to - v) * 0.12) << sh); }, 0);
+  return '#' + n.toString(16).padStart(6, '0');
+}
 const inks = new Map();
+/** На фіолетовому тлі тьмяні кольори рівнів висвітлюються, доки їх не стане видно. */
 export function ink(hex) {
   if (!theme.lift) return hex;
-  if (!inks.has(hex)) {
-    const bg = lum(parseInt(theme.bg.slice(1), 16));
-    let n = parseInt(hex.slice(1), 16);
-    for (let i = 0; i < 20 && (lum(n) + 0.05) / (bg + 0.05) < 3; i++) n = [16, 8, 0].reduce((o, sh) => { const v = (n >> sh) & 255; return o | (Math.round(v + (255 - v) * 0.12) << sh); }, 0);
-    inks.set(hex, '#' + n.toString(16).padStart(6, '0'));
-  }
+  if (!inks.has(hex)) inks.set(hex, visible(hex, theme.bg, 3));
   return inks.get(hex);
 }
 
@@ -306,7 +308,7 @@ export const cur = { id: null, tf: null };
 /** Тло й кольори росту та падіння для профілю обсягу, помітні на цьому тлі. */
 export const ends = () => ({ up: ink('#26a69a'), dn: ink('#ef5350'), bg: theme.bg });
 /** Колір тексту, що читається на плашці кольору hex. */
-export const onColor = hex => (lum(parseInt(hex.slice(1), 16)) > 0.3 ? '#000000' : '#ffffff');
+export const onColor = (hex, limit = 0.3) => (lum(parseInt(hex.slice(1), 16)) > limit ? '#000000' : '#ffffff');
 let token = 0, quiet = false, ready = null, push = null, off = null, loadedAt = 0, retry = null;
 
 const pad = n => String(n).padStart(2, '0');
