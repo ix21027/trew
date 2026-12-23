@@ -6,7 +6,9 @@ import { h, btn, icon, sheet, ask, confirmSheet, toast } from './ui.js';
 import { badge } from './logos.js';
 
 const DEF = [{ id: 'l1', name: tr('Мій список'), items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:CLUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
-let lists, curId, root, open, editing = false, live = false;
+let lists, curId, open, editing = false, live = false;
+/** Назва, кнопки й рядки — окремі елементи: на телефоні вони у шторці, на широкому екрані збоку від графіка. */
+export const ttl = h('div.lt'), acts = h('div.la'), body = h('div');
 const quotes = load('quotes', {}); // останні ціни — щоб список не був порожній до першого тіку
 const subs = new Map(), rowsById = new Map();
 
@@ -77,23 +79,27 @@ function wire() {
 
 // ------------------------------------------------------------------ екран
 
-export function init(el, onOpen) {
-  root = el; open = onOpen;
+export function init(onOpen) {
+  open = onOpen;
   boot(); render();
 }
+/** Відкритий символ видно одразу, навіть у довгому списку. */
+export function reveal() {
+  const el = rowsById.get(active)?.el, box = body.parentNode, y = el && el.offsetTop - box.offsetTop;
+  if (el && y + el.offsetHeight > box.clientHeight) box.scrollTop = y - (box.clientHeight - el.offsetHeight) / 2;
+}
+export function finish() { if (editing) { editing = false; render(); } }
 
 export function render() {
   const l = cur();
   rowsById.clear();
-  const head = h('header.top', {},
-    editing ? h('b.ttl', {}, l.name) : h('button.ttl', { type: 'button', onclick: pickList }, h('b', {}, l.name), icon('down')),
-    h('span.sp'),
-    editing
-      ? h('button.txt', { type: 'button', onclick: () => { editing = false; render(); } }, tr('Готово'))
-      : [btn('plus', tr('Додати символ'), () => search('add')), l.items.length ? btn('pencil', tr('Редагувати список'), () => { editing = true; render(); }) : null]);
-  const ul = h('ul.wl' + (editing ? '.edit' : ''), {}, l.items.map(row));
-  const empty = !l.items.length && h('div.empty', {}, h('p', {}, tr('У списку ще нічого немає.')), h('button.main', { type: 'button', onclick: () => search('add') }, tr('Додати символ')));
-  root.replaceChildren(head, h('div.scroll', {}, ul, empty));
+  ttl.replaceChildren(editing ? h('b.ttl', {}, l.name) : h('button.ttl', { type: 'button', onclick: pickList }, h('b', {}, l.name), icon('down')));
+  acts.replaceChildren(...(editing ? [h('button.txt', { type: 'button', onclick: finish }, tr('Готово'))] : [
+    btn('search', tr('Пошук символу'), () => search('open')), btn('plus', tr('Додати символ'), () => search('add')),
+    ...(l.items.length ? [btn('pencil', tr('Редагувати список'), () => { editing = true; render(); })] : []),
+  ]));
+  body.replaceChildren(l.items.length ? h('ul.wl' + (editing ? '.edit' : ''), {}, l.items.map(row))
+    : h('div.empty', {}, h('p', {}, tr('У списку ще нічого немає.')), h('button.main', { type: 'button', onclick: () => search('add') }, tr('Додати символ'))));
   l.items.forEach(paintRow);
   mark(active);
   wire();
@@ -107,44 +113,44 @@ export function mark(id) {
 
 function row(id) {
   const s = info(id), price = h('div.price', {}, '—'), chg = h('div.chg');
-  const body = h('div.rb', { role: 'button', tabindex: '0' }, badge(id),
+  const face = h('div.rb', { role: 'button', tabindex: '0' }, badge(id),
     h('div.nm', {}, h('b', {}, s.ticker), h('small', {}, `${s.oil ? s.oil.name + ' · ' : ''}${s.exName} · ${s.kind}`)), h('div.pr', {}, price, chg));
   const del = () => { const l = cur(), i = l.items.indexOf(id); put(id, l.id, false); toast(tr('{0} прибрано', s.ticker), tr('Повернути'), () => { l.items.splice(i, 0, id); store(); render(); }); };
   const el = h('li', {},
     editing ? h('button.ib', { type: 'button', 'aria-label': tr('Прибрати {0}', s.ticker), onclick: del }, icon('minus')) : h('button.del', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: del }, icon('trash')),
-    body, editing && h('span.drag', { 'aria-hidden': 'true' }, icon('drag')));
+    face, editing && h('span.drag', { 'aria-hidden': 'true' }, icon('drag')));
   rowsById.set(id, { el, price, chg });
   if (editing) { dragSort(el, id); return el; }
-  swipe(el, body);
+  swipe(el, face);
   const go = () => { if (el.classList.contains('open')) el.classList.remove('open'); else open(id); };
-  body.addEventListener('click', e => { if (!body.swiped) go(e); body.swiped = false; });
-  body.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  face.addEventListener('click', e => { if (!face.swiped) go(e); face.swiped = false; });
+  face.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   return el;
 }
 
 /** Змахнути рядок ліворуч — з’явиться «видалити». */
-function swipe(el, body) {
+function swipe(el, face) {
   let s = null;
-  body.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') s = { x: e.clientX, y: e.clientY, on: false, was: el.classList.contains('open') ? -72 : 0 }; body.swiped = false; });
-  body.addEventListener('pointermove', e => {
+  face.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') s = { x: e.clientX, y: e.clientY, on: false, was: el.classList.contains('open') ? -72 : 0 }; face.swiped = false; });
+  face.addEventListener('pointermove', e => {
     if (!s) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
     if (!s.on) {
       if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
       if (Math.abs(dx) < 8) return;
-      s.on = true; body.setPointerCapture(e.pointerId); body.swiped = true;
-      root.querySelectorAll('.wl .open').forEach(o => o !== el && o.classList.remove('open'));
+      s.on = true; face.setPointerCapture(e.pointerId); face.swiped = true;
+      body.querySelectorAll('.wl .open').forEach(o => o !== el && o.classList.remove('open'));
       el.classList.add('sw');
     }
     s.dx = Math.max(-110, Math.min(0, s.was + dx));
-    body.style.transform = `translateX(${s.dx}px)`;
+    face.style.transform = `translateX(${s.dx}px)`;
   });
   const end = () => {
-    if (s?.on) { body.style.transform = ''; el.classList.remove('sw'); el.classList.toggle('open', s.dx < -40); }
+    if (s?.on) { face.style.transform = ''; el.classList.remove('sw'); el.classList.toggle('open', s.dx < -40); }
     s = null;
   };
-  body.addEventListener('pointerup', end);
-  body.addEventListener('pointercancel', end);
+  face.addEventListener('pointerup', end);
+  face.addEventListener('pointercancel', end);
 }
 
 function dragSort(el, id) {

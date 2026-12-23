@@ -21,21 +21,21 @@ if (!C.THEMES[themeMode]) themeMode = 'auto';
 const wide = matchMedia('(min-width: 900px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
 const saveView = () => save('view', view);
 
-// ----------------------------------------------------------------- екрани
+// ----------------------------------------------------------------- списки
 
-let tab = sessionStorage.getItem('trew:tab') ?? 'chart'; // після зміни мови повертаємось у меню
-sessionStorage.removeItem('trew:tab');
-function go(name) {
-  tab = name;
-  document.body.dataset.tab = name;
-  document.querySelectorAll('nav button').forEach(b => {
-    const on = b.dataset.t === name;
-    b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false');
-  });
-  L.setLive(!document.hidden && (name === 'lists' || (wide.matches && name !== 'menu')));
+let listBox = null;
+const live = () => L.setLive(!document.hidden && (wide.matches || !!listBox));
+/** На телефоні список — шторка над графіком, на широкому екрані він стоїть поруч завжди. */
+function listSheet() {
+  listBox = sheet(L.ttl, L.body, { tools: L.acts, onClose: () => { listBox = null; L.finish(); live(); } });
+  L.reveal(); live();
+}
+function placeList() {
+  if (wide.matches) { listBox?.shut(); $('#lists').replaceChildren(h('header.top', {}, L.ttl, h('span.sp'), L.acts), h('div.scroll', {}, L.body)); }
+  live();
 }
 function openSymbol(id) {
-  if (!wide.matches) go('chart');
+  listBox?.shut();
   if (id !== C.cur.id || !$('#err').hidden) C.show(id, view.tf);
 }
 
@@ -275,24 +275,39 @@ function timeSheet() {
   sheet(tr('Час'), box, { onClose: () => clearInterval(t) });
 }
 
-function moreSheet() {
+/** «⋯»: спершу графік, далі нижня панель і сам додаток. at — де було прокручено до перезавантаження. */
+function moreSheet(at = 0) {
   const restyle = () => { saveView(); applyTheme(); }, scale = o => { Object.assign(view, o); saveView(); C.setScale(o); $('#auto').hidden = C.isAuto(); };
+  const go = (name, open, now) => h('button.row', { type: 'button', onclick: () => { s.shut(); open(); } }, h('span', {}, name), now && [h('span.sp'), h('b', {}, now), icon('down')]);
+  const pick = (name, opts, now, fn) => h('div.fl', {}, h('span', {}, name), segmented(opts, now, fn, name));
   const s = sheet(info(C.cur.id ?? view.id).ticker, h('div', {},
     h('button.row', { type: 'button', onclick: () => { s.shut(); L.addTo(C.cur.id ?? view.id); } }, icon('plus'), h('span', {}, tr('Додати у список'))),
-    h('div.fl', {}, h('span', {}, tr('Вигляд')), segmented([['candle_solid', tr('Свічки')], ['candle_up_stroke', tr('Порожні')], ['ohlc', tr('Бари')], ['area', tr('Лінія')]], view.type, t => { view.type = t; restyle(); }, tr('Вигляд'))),
-    themeRow(() => { s.shut(); themeSheet(); }),
+    pick(tr('Вигляд'), [['candle_solid', tr('Свічки')], ['candle_up_stroke', tr('Порожні')], ['ohlc', tr('Бари')], ['area', tr('Лінія')]], view.type, t => { view.type = t; restyle(); }),
+    go(tr('Кольори'), themeSheet, C.THEMES[themeMode]?.name ?? tr('Як у системі')),
     toggle(tr('Інвертувати графік'), view.inv, inv => scale({ inv })),
     toggle(tr('Логарифмічна шкала'), view.log, log => scale({ log })),
-    h('button.row', { type: 'button', onclick: () => { s.shut(); timeSheet(); } }, h('span', {}, tr('Час і відкриття ринків')), h('span.sp'), h('b', {}, $('#zone').textContent), icon('down')),
+    go(tr('Час і відкриття ринків'), timeSheet, $('#zone').textContent),
     toggle(tr('High і Low на шкалі'), view.hl, hl => { view.hl = hl; saveView(); C.setTags({ hl }); }),
-    toggle(tr('MA на шкалі'), view.ma, ma => { view.ma = ma; saveView(); C.setTags({ ma }); })));
+    toggle(tr('MA на шкалі'), view.ma, ma => { view.ma = ma; saveView(); C.setTags({ ma }); }),
+    h('h3', {}, tr('Нижня панель')),
+    pick(tr('Тикер і таймфрейм'), [['left', tr('Ліворуч')], ['right', tr('Праворуч')]], view.side, v => { view.side = v; saveView(); layBar(); }),
+    pick(tr('Поруч із таймфреймом'), [['sym', tr('Тикер')], ['tfs', tr('Обрані')]], view.beside, v => {
+      view.beside = v; saveView(); layBar();
+      if (v === 'tfs') toast(tr('Щоб змінити набір, торкнись поточного таймфрейму, а потім зірочки'));
+    }),
+    h('h3', {}, tr('Додаток')),
+    go(tr('Профіль'), profileSheet, profiles().find(p => p.on).name),
+    pick(tr('Мова'), [['en', 'English'], ['uk', 'Українська']], lang, v => { if (v !== lang && save('lang', v)) { sessionStorage.setItem('trew:more', body.scrollTop); location.reload(); } }),
+    go(tr('Експорт налаштувань'), exportData),
+    go(tr('Імпорт налаштувань'), importData),
+    !standalone && go(tr('Встановити як додаток'), () => (installEvt ? installEvt.prompt() : howInstall()))));
+  const body = s.querySelector('.sb');
+  body.scrollTop = at;
 }
 
-// ------------------------------------------------------------------- меню
-
 let installEvt = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; menu(); });
-addEventListener('appinstalled', () => { installEvt = null; menu(); });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+addEventListener('appinstalled', () => { installEvt = null; });
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 async function exportData() {
@@ -330,11 +345,11 @@ function profileSheet() {
   const paint = () => box.replaceChildren(
     ...profiles().map((p, _, all) => h('div.row.li' + (p.on ? '.on' : ''), {},
       h('button.grow', { type: 'button', onclick: () => (p.on ? s.shut() : swap(p.id)) }, h('span', {}, p.name)),
-      btn('pencil', tr('Перейменувати «{0}»', p.name), async () => { const n = await ask(tr('Назва профілю'), p.name); if (n) { renameProfile(p.id, n); paint(); menu(); } }),
+      btn('pencil', tr('Перейменувати «{0}»', p.name), async () => { const n = await ask(tr('Назва профілю'), p.name); if (n) { renameProfile(p.id, n); paint(); } }),
       all.length > 1 && btn('trash', tr('Видалити «{0}»', p.name), async () => {
         if (!await confirmSheet(tr('Видалити «{0}» з усіма списками й малюнками?', p.name), tr('Видалити'))) return;
         removeProfile(p.id);
-        if (p.on) swap(profiles()[0].id); else { paint(); menu(); }
+        if (p.on) swap(profiles()[0].id); else paint();
       }))),
     h('button.row.add', { type: 'button', onclick: async () => { const n = await ask(tr('Новий профіль'), '', tr('Створити')); const id = n && addProfile(n); if (id) swap(id); } }, icon('plus'), h('span', {}, tr('Створити порожній'))),
     h('button.row.add', { type: 'button', onclick: async () => { const n = await ask(tr('Копія профілю'), profiles().find(p => p.on).name, tr('Створити')); const id = n && addProfile(n, contents()); if (id) swap(id); } }, icon('copy'), h('span', {}, tr('Копія поточного'))));
@@ -344,29 +359,14 @@ function howInstall() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   sheet(tr('Встановити як додаток'), h('p.how', {}, ios ? tr('У Safari натисни «Поділитися», далі «На початковий екран».') : tr('У меню браузера вибери «Встановити додаток» або «Додати на головний екран».')));
 }
-function menu() {
-  $('#menu').replaceChildren(h('header.top', {}, h('b.ttl', {}, tr('Меню'))), h('div.scroll', {},
-    h('button.row', { type: 'button', onclick: profileSheet }, h('span', {}, tr('Профіль')), h('span.sp'), h('b', {}, profiles().find(p => p.on).name), icon('down')),
-    themeRow(themeSheet),
-    h('div.fl', {}, h('span', {}, tr('Мова')), segmented([['en', 'English'], ['uk', 'Українська']], lang, v => { if (v !== lang && save('lang', v)) { sessionStorage.setItem('trew:tab', 'menu'); location.reload(); } }, tr('Мова'))),
-    h('div.fl', {}, h('span', {}, tr('Тикер і таймфрейм')), segmented([['left', tr('Ліворуч')], ['right', tr('Праворуч')]], view.side, v => { view.side = v; saveView(); layBar(); }, tr('Тикер і таймфрейм'))),
-    h('div.fl', {}, h('span', {}, tr('Поруч із таймфреймом')), segmented([['sym', tr('Тикер')], ['tfs', tr('Обрані')]], view.beside, v => {
-      view.beside = v; saveView(); layBar();
-      if (v === 'tfs') toast(tr('Щоб змінити набір, торкнись поточного таймфрейму, а потім зірочки'));
-    }, tr('Поруч із таймфреймом'))),
-    h('button.row', { type: 'button', onclick: exportData }, h('span', {}, tr('Експорт налаштувань'))),
-    h('button.row', { type: 'button', onclick: importData }, h('span', {}, tr('Імпорт налаштувань'))),
-    !standalone && h('button.row', { type: 'button', onclick: async () => { if (installEvt) { installEvt.prompt(); } else howInstall(); } }, h('span', {}, tr('Встановити як додаток')))));
-}
 
 const themeName = m => (m === 'auto' ? (darkQ.matches ? 'dark' : 'light') : m);
-const themeRow = open => h('button.row', { type: 'button', onclick: open }, h('span', {}, tr('Кольори')), h('span.sp'), h('b', {}, C.THEMES[themeMode]?.name ?? tr('Як у системі')), icon('down'));
 function themeSheet() {
   const box = h('div');
   const paint = () => box.replaceChildren(...['auto', ...Object.keys(C.THEMES)].map(m => {
     const t = C.THEMES[themeName(m)], w = t.wick, pic = h('span.pal', { style: `background:${t.bg}` });
     pic.innerHTML = `<svg viewBox="0 0 56 36" aria-hidden="true"><g stroke-width="1.5"><path stroke="${w ?? t.dn}" d="M17 5v26"/><path stroke="${w ?? t.up}" d="M39 5v26"/></g><path fill="${t.dn}" d="M13 10h8v16h-8z"/><path fill="${t.up}" d="M35 9h8v15h-8z"/></svg>`;
-    return h('button.row' + (m === themeMode ? '.on' : ''), { type: 'button', 'aria-pressed': String(m === themeMode), onclick: () => { themeMode = m; save('theme', m); applyTheme(); paint(); menu(); } }, pic, h('span', {}, C.THEMES[m]?.name ?? tr('Як у системі')));
+    return h('button.row' + (m === themeMode ? '.on' : ''), { type: 'button', 'aria-pressed': String(m === themeMode), onclick: () => { themeMode = m; save('theme', m); applyTheme(); paint(); } }, pic, h('span', {}, C.THEMES[m]?.name ?? tr('Як у системі')));
   }));
   paint();
   sheet(tr('Кольори'), box);
@@ -381,10 +381,11 @@ function applyTheme() {
 // ------------------------------------------------------------------ старт
 
 let bar, barTf = view.tf;
-/** Нижня панель: тикер з таймфреймом і «⋯» зі скасуванням стоять по різних краях, інструменти між ними. */
+/** Нижня панель: тикер з таймфреймом і «⋯» зі скасуванням стоять по різних краях, інструменти між ними. Список відкриває тикер, а без нього — окрема кнопка. */
 function layBar() {
-  const { sym, tf, tfs, sp, quick, draw, fx, undo, redo, dots } = bar, own = view.beside === 'tfs' ? [tfs] : view.side === 'left' ? [sym, tf] : [tf, sym];
-  $('#tools').replaceChildren(...(view.side === 'left' ? [...own, sp, quick, draw, fx, undo, redo, dots] : [dots, undo, redo, sp, quick, draw, fx, ...own]));
+  const { sym, tf, tfs, sp, quick, draw, fx, undo, redo, list, dots } = bar, fav = view.beside === 'tfs';
+  const own = fav ? [tfs] : view.side === 'left' ? [sym, tf] : [tf, sym], back = fav ? [undo, redo, list] : [undo, redo];
+  $('#tools').replaceChildren(...(view.side === 'left' ? [...own, sp, quick, draw, fx, ...back, dots] : [dots, ...back, sp, quick, draw, fx, ...own]));
   layTfs();
 }
 /** Обрані таймфрейми замість тикера. Поточний серед них — сама кнопка таймфрейму: зі свайпом і списком від дотику. */
@@ -412,14 +413,14 @@ function boot() {
   C.setIndicators(ind);
 
   bar = {
-    dots: btn('dots', tr('Ще'), moreSheet), undo: btn('undo', tr('Скасувати дію'), D.undo), redo: btn('redo', tr('Повернути дію'), D.redo), sp: h('span.sp'),
+    dots: btn('dots', tr('Ще'), () => moreSheet()), list: btn('list', tr('Списки'), listSheet), undo: btn('undo', tr('Скасувати дію'), D.undo), redo: btn('redo', tr('Повернути дію'), D.redo), sp: h('span.sp'),
     quick: btn(view.quick, '', () => (D.activeTool() === view.quick ? D.stop() : D.start(view.quick))),
     draw: btn('pencil', tr('Малювання'), () => (D.activeTool() && D.activeTool() !== view.quick ? D.stop() : drawSheet())), fx: btn('fx', tr('Індикатори'), indSheet),
     tf: h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
     tfs: h('div.tfs', { role: 'group', 'aria-label': tr('Обрані таймфрейми') }),
-    sym: h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
+    sym: h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => (wide.matches ? L.search('open') : listSheet()) }, h('b', {}, info(view.id).ticker)),
   };
-  for (const k of ['undo', 'redo', 'quick', 'draw']) bar[k].id = 'b-' + k;
+  for (const k of ['undo', 'redo', 'quick', 'draw', 'list']) bar[k].id = 'b-' + k;
   layBar(); setQuick(view.quick);
   swipePick($('#b-quick'), () => {
     const all = Object.keys(TOOLS).filter(t => t === view.quick || view.favs.includes(t));
@@ -434,12 +435,10 @@ function boot() {
     const now = tfOf(view.tf), all = allTfs(), ts = all.includes(now) ? all : [...all, now].sort((a, b) => a.ms - b.ms);
     return { items: ts.map(t => ({ id: t.id, label: t.label })), i: ts.indexOf(now) };
   }, id => C.show(C.cur.id ?? view.id, id));
-  $('nav').append(...[['menu', 'menu', tr('Меню')], ['chart', 'chart', tr('Графік')], ['lists', 'list', tr('Списки')]].map(([t, ic, name]) => h('button', { type: 'button', 'data-t': t, onclick: () => go(t) }, icon(ic), h('span', {}, name))));
 
-  L.init($('#lists'), openSymbol);
-  menu(); drawHooks.change();
-  const home = () => go(wide.matches && tab === 'chart' ? 'lists' : tab);
-  wide.addEventListener('change', home); home();
+  L.init(openSymbol);
+  drawHooks.change();
+  wide.addEventListener('change', placeList); placeList();
   C.show(view.id, view.tf);
 
   darkQ.addEventListener('change', applyTheme);
@@ -469,7 +468,7 @@ function boot() {
   visualViewport?.addEventListener('resize', settleSoon);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) typing() && document.activeElement.blur(); else settleSoon();
-    go(tab);
+    live();
     if (!document.hidden) { reviveAll(); C.catchUp(); }
   });
   addEventListener('online', () => { reviveAll(); if (!$('#err').hidden || !C.cur.id) C.show(C.cur.id ?? view.id, view.tf); else C.catchUp(); });
@@ -480,6 +479,8 @@ function boot() {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && D.selected()) { e.preventDefault(); D.remove(); }
     else if (mod && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? D.redo() : D.undo(); }
   });
+  const at = sessionStorage.getItem('trew:more'); // мову змінюють у «⋯», і після перезавантаження меню відкрите на тому самому місці
+  if (at !== null) { sessionStorage.removeItem('trew:more'); moreSheet(+at); }
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js');
 }

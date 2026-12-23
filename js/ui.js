@@ -3,8 +3,6 @@ import { tr } from './i18n.js';
 
 const I = {
   list: '<path d="M5 7h18M5 14h18M5 21h12"/>',
-  chart: '<path d="M8 5v4M8 17v6M20 4v5M20 17v4"/><rect x="5.5" y="9" width="5" height="8" rx=".5"/><rect x="17.5" y="9" width="5" height="8" rx=".5"/>',
-  menu: '<path d="M5 8h18M5 14h18M5 20h18"/>',
   plus: '<path d="M14 6v16M6 14h16"/>',
   check: '<path d="m6 14.5 5.5 5.5L22 8.5"/>',
   search: '<circle cx="12.5" cy="12.5" r="7"/><path d="m18 18 5.5 5.5"/>',
@@ -76,29 +74,37 @@ export function h(tag, props, ...kids) {
 
 export const btn = (ic, label, onclick, cls = '') => h('button.ib' + cls, { type: 'button', 'aria-label': label, title: label, onclick }, icon(ic));
 
-/** Шторка знизу. <dialog> сам закривається кнопкою «Назад» на Android і Esc. */
+/** Шторка знизу; title — текст або готовий елемент. <dialog> сам закривається кнопкою «Назад» на Android і Esc. */
 export function sheet(title, body, { full = false, onClose, tools } = {}) {
   const d = h('dialog.sheet' + (full ? '.full' : ''));
   const close = () => { if (d.open) d.close(); };
-  const head = h('header', {}, h('i.grip'), h('b', {}, title), h('span.sp'), tools, btn('close', tr('Закрити'), close));
+  const head = h('header', {}, h('i.grip'), title instanceof Node ? title : h('b', {}, title), h('span.sp'), tools, btn('close', tr('Закрити'), close));
   d.append(head, h('div.sb', {}, body));
   // закриваємо лише дотиком, який почався на затемненні: інакше шторку гасить той самий дотик, що її відкрив
   let armed = false;
   d.addEventListener('pointerdown', e => { armed = e.target === d; });
   d.addEventListener('click', e => { if (armed && e.target === d) close(); });
-  d.addEventListener('close', () => { d.remove(); onClose?.(); });
-  let y0 = null;
-  head.addEventListener('pointerdown', e => { if (!e.target.closest('button')) { y0 = e.clientY; head.setPointerCapture(e.pointerId); } });
-  head.addEventListener('pointermove', e => { if (y0 !== null) d.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; });
+  d.addEventListener('close', () => { document.body.append(...d.querySelectorAll('.toast')); d.remove(); onClose?.(); });
+  // тягнути можна за весь заголовок, також за кнопки: дотик стає змахом після 12 px
+  let y0 = null, drag = false;
+  head.addEventListener('pointerdown', e => { y0 = e.clientY; drag = false; });
+  head.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && !e.buttons) y0 = null; // кнопку миші відпустили поза заголовком
+    if (y0 === null) return;
+    const dy = e.clientY - y0;
+    if (!drag && dy >= 12) { drag = true; head.setPointerCapture(e.pointerId); }
+    if (drag) d.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  });
   const up = e => {
     if (y0 === null) return;
     const dy = e.clientY - y0; y0 = null; d.style.transform = '';
-    if (dy > 70) close();
+    if (drag && dy > 70) close();
   };
   head.addEventListener('pointerup', up);
   head.addEventListener('pointercancel', up);
   document.body.append(d);
   d.showModal();
+  d.tabIndex = -1; d.focus({ preventScroll: true }); // інакше фокус дістає перша кнопка, і iPhone малює навколо неї рамку
   d.shut = close;
   return d;
 }
@@ -106,7 +112,8 @@ export function sheet(title, body, { full = false, onClose, tools } = {}) {
 /**
  * Вертикальний свайп по кнопці перебирає сусідні варіанти: вгору — далі, вниз — назад.
  * get() → {items: [{id, label, sub, icon}], i}; вибір застосовується, коли палець відпущено.
- * Під кнопкою місця мало, тому крок униз стискається під нього, а біля краю екрана перебір іде сам.
+ * Під кнопкою місця мало, тому крок униз стискається під нього, а нижче перебір іде сам.
+ * Де вміщується лише один крок (панель біля самого краю), перебір удвічі повільніший: щоб встигнути відпустити на першому.
  */
 export function swipePick(el, get, onpick) {
   const START = 14, STEP = 34, TIGHT = 12, EDGE = 26, SLACK = 3;
@@ -124,8 +131,9 @@ export function swipePick(el, get, onpick) {
   const roll = dir => { // палець біля краю: далі перебираємо за часом
     if (s.dir === dir) return;
     clearTimeout(s.timer); s.dir = dir;
-    const tick = () => { if (!s?.items[s.n + dir]) return; s.auto += dir; set(); s.timer = setTimeout(tick, 130); };
-    if (dir) s.timer = setTimeout(tick, 260);
+    const pace = dir < 0 && s.room < 2 * TIGHT ? 2 : 1;
+    const tick = () => { if (!s?.items[s.n + dir]) return; s.auto += dir; set(); s.timer = setTimeout(tick, 130 * pace); };
+    if (dir) s.timer = setTimeout(tick, 260 * pace);
   };
   el.classList.add('swipe');
   const paint = () => {
@@ -152,7 +160,7 @@ export function swipePick(el, get, onpick) {
     }
     const k = steps(d), g = Math.sign(k - s.k);
     if (g && steps(Math.max(d, -s.room) - g * SLACK) !== s.k) { s.k = k; set(); } // запас, щоб вибір не стрибав під пальцем
-    roll(e.clientY > innerHeight - EDGE ? -1 : e.clientY < EDGE ? 1 : 0);
+    roll(-d > s.room ? -1 : d > 0 && e.clientY < EDGE ? 1 : 0);
   });
   const end = e => {
     if (!s || e.pointerId !== s.p) return;
@@ -199,7 +207,7 @@ export function toast(text, action, fn) {
   document.querySelector('.toast')?.remove();
   const t = h('div.toast', { role: 'status' }, h('span', {}, text), action && h('button', { type: 'button', onclick: () => { t.remove(); fn(); } }, action));
   // поверх відкритої шторки, якщо вона є
-  (document.querySelector('dialog[open]') ?? document.body).append(t);
+  ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(t);
   clearTimeout(tt);
   tt = setTimeout(() => t.remove(), action ? 6000 : 2600);
 }

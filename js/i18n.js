@@ -5,8 +5,8 @@ export const lang = load('lang', 'en') === 'uk' ? 'uk' : 'en';
 export const locale = lang === 'uk' ? 'uk' : 'en-GB';
 
 const EN = {
-  // екрани й меню
-  'Екрани': 'Screens', 'Списки': 'Watchlists', 'Графік': 'Chart', 'Меню': 'Menu', 'Мова': 'Language', 'Тикер і таймфрейм': 'Ticker and interval', 'Поруч із таймфреймом': 'Next to interval', 'Тикер': 'Ticker', 'Обрані': 'Favorites',
+  // меню «⋯»
+  'Списки': 'Watchlists', 'Графік': 'Chart', 'Нижня панель': 'Bottom toolbar', 'Додаток': 'App', 'Мова': 'Language', 'Тикер і таймфрейм': 'Ticker and interval', 'Поруч із таймфреймом': 'Next to interval', 'Тикер': 'Ticker', 'Обрані': 'Favorites',
   'Обрані таймфрейми': 'Favorite intervals', 'Обрати для панелі': 'Choose for the toolbar', 'Познач таймфрейми для нижньої панелі': 'Pick the intervals for the bottom toolbar',
   'Щоб змінити набір, торкнись поточного таймфрейму, а потім зірочки': 'To change the set, tap the current interval, then the star', 'Профіль': 'Profile', 'Кольори': 'Colors',
   'Експорт налаштувань': 'Export settings', 'Імпорт налаштувань': 'Import settings', 'Встановити як додаток': 'Install as an app',
