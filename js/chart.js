@@ -188,9 +188,9 @@ function tagList(yAxis, height) {
   // плашка ціни з відліком займає від −11 до +25 px навколо своєї лінії
   const py = yAxis.convertToNicePixel(last.close), half = TAG_H / 2;
   let edge = py - 11;
-  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y)) { t.at = Math.min(t.y, edge - half); edge = t.at - half; }
+  for (const t of out.filter(t => t.y < py).sort((a, b) => b.y - a.y || a.v - b.v)) { t.at = Math.min(t.y, edge - half); edge = t.at - half; }
   edge = py + 25;
-  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y)) { t.at = Math.max(t.y, edge + half); edge = t.at + half; }
+  for (const t of out.filter(t => t.y >= py).sort((a, b) => a.y - b.y || b.v - a.v)) { t.at = Math.max(t.y, edge + half); edge = t.at + half; }
   return out.filter(t => t.at >= half && t.at <= height - half);
 }
 const tagText = (x, t, text, align) => ({
