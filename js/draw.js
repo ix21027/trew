@@ -1,0 +1,390 @@
+// Малювання: приціл, магніт, ручки, збереження. Точки зберігаються як час + ціна.
+import { load, save } from './store.js';
+import { TOOLS, COARSE, defaults } from './tools.js';
+import { h } from './ui.js';
+
+const K = window.klinecharts, PANE = 'candle_pane', DRAFT = '__draft';
+let chart, layer, on, key = null;
+let tool = null, draft = null, cursor = null, sel = null, hidden = false;
+let magnet = load('magnet', 'weak'); // off | weak | strong
+const items = new Map();
+let undoS = [], redoS = [], lastJson = '[]', clicked = false;
+
+const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v) });
+export const fmtPrice = v => {
+  const p = chart.getSymbol()?.pricePrecision ?? 2;
+  return v.toFixed(p).replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
+};
+
+for (const [name, drawingMode] of [['dr', 'step'], ['drf', 'continuous']]) {
+  K.registerOverlay({
+    name, drawingMode, totalStep: 99,
+    needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false,
+    createPointFigures({ overlay, coordinates, bounding }) {
+      const d = items.get(overlay.id);
+      if (!d || !coordinates.length) return [];
+      return TOOLS[d.tool].fig(coordinates, d, env(bounding)).filter(Boolean);
+    },
+  });
+}
+
+// ------------------------------------------------------------ координати
+
+const px = p => {
+  const o = {};
+  if (p.t !== undefined) o.timestamp = p.t;
+  if (p.v !== undefined) o.value = p.v;
+  return chart.convertToPixel(o, { paneId: PANE });
+};
+const box = () => chart.getSize(PANE, 'main');
+
+/** Дробовий час під пікселем — для пензля, що йде між свічками. */
+function floatTime(x) {
+  const bar = chart.getBarSpace().bar, p = chart.convertFromPixel([{ x }], { paneId: PANE })[0];
+  const x0 = px({ t: p.timestamp }).x;
+  const q = chart.convertFromPixel([{ x: x0 + (x >= x0 ? bar : -bar) }], { paneId: PANE })[0];
+  return p.timestamp + Math.abs(q.timestamp - p.timestamp) * ((x - x0) / bar);
+}
+
+/** Піксель → точка. Магніт чіпляє до найближчого O/H/L/C свічок під прицілом. */
+export function pick(x, y, snap = true) {
+  const p = chart.convertFromPixel([{ x, y }], { paneId: PANE })[0];
+  const out = { t: p.timestamp, v: p.value, snapped: false };
+  if (!snap || magnet === 'off') return out;
+  const list = chart.getDataList(), bar = chart.getBarSpace().bar;
+  // коли свічки вузькі, пальцем не влучити в одну — дивимось і на сусідні
+  const reach = Math.max(bar / 2, COARSE ? 12 : 6), n = Math.ceil(reach / bar);
+  let best = null;
+  for (let i = p.dataIndex - n; i <= p.dataIndex + n; i++) {
+    const k = list[i];
+    if (!k) continue;
+    const bx = px({ t: k.timestamp }).x, dx = Math.abs(bx - x);
+    if (i !== p.dataIndex && dx > reach) continue;
+    for (const f of ['high', 'low', 'open', 'close']) {
+      const dy = Math.abs(px({ v: k[f] }).y - y), d = Math.hypot(dx * 0.6, dy);
+      if (!best || d < best.d - 0.01) best = { d, dy, t: k.timestamp, v: k[f] };
+    }
+  }
+  if (best && (magnet === 'strong' || best.dy <= (COARSE ? 36 : 22))) return { t: best.t, v: best.v, snapped: true };
+  return out;
+}
+
+// --------------------------------------------------------- стан і запис
+
+const list = () => [...items.values()].filter(d => d.id !== DRAFT);
+const plain = d => ({ id: d.id, tool: d.tool, pts: d.pts.map(({ t, v }) => ({ t, v })), s: d.s, ...(d.lock ? { lock: true } : {}) });
+
+function commit() {
+  const json = JSON.stringify(list().map(plain));
+  if (json === lastJson) return;
+  undoS.push(lastJson); if (undoS.length > 60) undoS.shift();
+  redoS = []; lastJson = json;
+  save('d:' + key, JSON.parse(json));
+  on.change();
+}
+const toPoints = d => d.pts.map(p => ({ timestamp: p.t, value: p.v }));
+const locked = d => d.id === DRAFT || d.lock || sel !== d.id;
+
+function put(d) {
+  items.set(d.id, d);
+  chart.createOverlay({
+    name: TOOLS[d.tool].free ? 'drf' : 'dr', id: d.id, paneId: PANE, points: toPoints(d), lock: locked(d), visible: !hidden,
+    onClick: () => { clicked = true; if (!tool) select(d.id); return true; },
+    onRightClick: e => { e.preventDefault?.(); clicked = true; select(d.id); return true; },
+    onPressedMoving: e => {
+      if (TOOLS[d.tool].only === 'v' || d.tool === 'hray') { // горизонталь тягнеться разом із магнітом
+        const q = pick(e.x, e.y);
+        e.overlay.points[0].value = q.v;
+      }
+      d.pts = e.overlay.points.map(p => ({ t: p.timestamp, v: p.value }));
+    },
+    onPressedMoveEnd: commit,
+  });
+}
+function wipe() {
+  for (const id of items.keys()) chart.removeOverlay({ id });
+  items.clear();
+}
+const paint = d => chart.overrideOverlay({ id: d.id, points: toPoints(d), lock: locked(d), visible: !hidden || d.id === DRAFT });
+
+const okPoint = p => Number.isFinite(p?.t) && Number.isFinite(p?.v);
+const okItem = d => d && TOOLS[d.tool] && Array.isArray(d.pts) && d.pts.every(okPoint) && d.pts.length >= (TOOLS[d.tool].free ? 2 : TOOLS[d.tool].n) && /^#[0-9a-f]{6}$/i.test(d.s?.c ?? '');
+
+export function open(symbolId) {
+  stop(); select(null); wipe();
+  key = symbolId;
+  const saved = load('d:' + key, []);
+  (Array.isArray(saved) ? saved : []).filter(okItem).forEach(d => put({ ...d, s: { ...defaults(d.tool), ...d.s } }));
+  lastJson = JSON.stringify(list().map(plain));
+  undoS = []; redoS = [];
+  on.change();
+}
+
+function travel(from, to) {
+  if (!from.length) return;
+  stop(); select(null);
+  to.push(lastJson); lastJson = from.pop();
+  wipe();
+  JSON.parse(lastJson).forEach(put);
+  save('d:' + key, JSON.parse(lastJson));
+  on.change();
+}
+export const undo = () => (tool && draft ? stepBack() : travel(undoS, redoS));
+export const redo = () => travel(redoS, undoS);
+export const can = () => ({ undo: undoS.length > 0 || !!draft, redo: redoS.length > 0, count: list().length, hidden });
+
+// ------------------------------------------------------------- виділення
+
+export const selected = () => items.get(sel) ?? null;
+export function select(id) {
+  if (sel === id) return;
+  const prev = items.get(sel);
+  sel = id;
+  if (prev) paint(prev);
+  const d = items.get(id);
+  layer.querySelectorAll('.hd').forEach(e => e.remove());
+  if (d) { paint(d); addHandles(d); requestAnimationFrame(follow); }
+  on.select(d ?? null);
+}
+export function remove(id = sel) {
+  if (!items.has(id)) return;
+  if (sel === id) select(null);
+  items.delete(id); chart.removeOverlay({ id });
+  commit();
+}
+export function removeAll() {
+  stop(); select(null); wipe(); commit();
+}
+export function clone() {
+  const d = selected(); if (!d) return;
+  const dy = 24;
+  const c = { ...structuredClone(plain(d)), id: newId(), lock: false };
+  c.pts = d.pts.map(p => ({ t: p.t, v: chart.convertFromPixel([{ y: px({ v: p.v }).y + dy }], { paneId: PANE })[0].value }));
+  put(c); commit(); select(c.id);
+}
+export function restyle(patch) {
+  const d = selected(); if (!d) return;
+  Object.assign(d.s, patch);
+  paint(d); commit();
+  const { text, ...keep } = d.s;
+  save('styles', { ...load('styles', {}), [d.tool]: keep }); // наступна така фігура — з тим самим виглядом
+  on.select(d);
+}
+export function toggleLock() {
+  const d = selected(); if (!d) return;
+  d.lock = !d.lock; paint(d); commit(); on.select(d);
+}
+export function setHidden(v) { hidden = v; select(null); list().forEach(paint); on.change(); }
+export function setMagnet(m) { magnet = m; save('magnet', m); if (tool) moveTo(cursor.x, cursor.y); }
+export const getMagnet = () => magnet;
+const newId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// ---------------------------------------------------------------- ручки
+
+function handlesOf(d) {
+  const T = TOOLS[d.tool];
+  if (T.free) return [];
+  const base = d.pts.map((_, i) => ({ get: p => p[i], set: (p, q) => { p[i].t = q.t; p[i].v = q.v; } }));
+  if (T.only) base[0].set = (p, q) => { p[0][T.only] = q[T.only]; };
+  return base.concat(T.extra ?? []);
+}
+const at = (d, g) => {
+  const c = px(g.get(d.pts)), b = box(), only = TOOLS[d.tool].only;
+  return { x: only === 'v' ? b.width * 0.6 : c.x, y: only === 't' ? b.height * 0.5 : c.y };
+};
+function addHandles(d) {
+  if (d.lock) return;
+  for (const g of handlesOf(d)) {
+    const el = h('div.hd');
+    el.g = g;
+    let off = null;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      const c = at(d, g);
+      off = { x: c.x - e.clientX, y: c.y - e.clientY };
+      el.classList.add('on');
+    });
+    el.addEventListener('pointermove', e => {
+      if (!off) return;
+      const q = pick(e.clientX + off.x, e.clientY + off.y);
+      g.set(d.pts, q);
+      paint(d);
+      aim(q);
+    });
+    const end = () => { if (off) { off = null; el.classList.remove('on'); aim(null); commit(); } };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    layer.append(el);
+  }
+}
+let boxKey = '';
+function place() {
+  const b = box(), r = [b.left, b.top, b.width, b.height].map(Math.round);
+  if (r.join() !== boxKey) { boxKey = r.join(); layer.style.cssText = `left:${r[0]}px;top:${r[1]}px;width:${r[2]}px;height:${r[3]}px`; }
+}
+/** Ручки їдуть за графіком, поки фігура виділена. */
+function follow() {
+  const d = selected();
+  if (!d) return;
+  place();
+  for (const el of layer.querySelectorAll('.hd')) {
+    const c = at(d, el.g);
+    el.style.transform = `translate(${c.x}px,${c.y}px)`;
+  }
+  requestAnimationFrame(follow);
+}
+/** Приціл на точці. Бібліотека округлює y до пікселя — уточнюємо, щоб мітка показувала саму ціну. */
+function aim(q) {
+  if (!q) return chart.executeAction('onCrosshairChange', undefined);
+  const c = px(q), [a, b] = chart.convertFromPixel([{ y: c.y }, { y: c.y + 1 }], { paneId: PANE });
+  const y = a.value === b.value ? c.y : c.y + (q.v - a.value) / (b.value - a.value);
+  chart.executeAction('onCrosshairChange', { x: c.x, y, paneId: PANE });
+}
+
+// ----------------------------------------------------------- малювання
+
+export const activeTool = () => tool;
+
+export function start(name) {
+  stop(); select(null);
+  if (hidden) setHidden(false);
+  tool = name;
+  place();
+  layer.classList.add('draw');
+  const b = box();
+  cursor = { x: b.width / 2, y: b.height / 2 };
+  if (!TOOLS[name].free && COARSE) moveTo(cursor.x, cursor.y);
+  on.tool(tool, 0);
+}
+export function stop() {
+  if (!tool) return;
+  tool = null;
+  dropDraft();
+  layer.classList.remove('draw');
+  aim(null);
+  on.tool(null, 0);
+}
+function dropDraft() {
+  if (!draft) return;
+  items.delete(DRAFT); chart.removeOverlay({ id: DRAFT }); draft = null;
+}
+function stepBack() {
+  if (draft.pts.length <= 2) { dropDraft(); on.tool(tool, 0); on.change(); return; }
+  draft.pts.splice(-2, 1);
+  paint(draft); on.tool(tool, draft.pts.length - 1);
+}
+const styleFor = t => {
+  const saved = load('styles', {})[t];
+  return structuredClone({ ...defaults(t), ...saved });
+};
+
+function moveTo(x, y) {
+  const b = box();
+  cursor = { x: Math.max(0, Math.min(b.width, x)), y: Math.max(0, Math.min(b.height, y)) };
+  const q = pick(cursor.x, cursor.y, tool !== 'text');
+  cursor.q = q;
+  aim(q);
+  if (draft) { draft.pts[draft.pts.length - 1] = { t: q.t, v: q.v }; paint(draft); }
+}
+function dropPoint() {
+  const q = cursor.q, n = TOOLS[tool].n, done = draft ? draft.pts.length : 0;
+  if (!Number.isFinite(q?.t) || !Number.isFinite(q?.v)) return;
+  if (done + 1 >= n) return finish(draft ? draft.pts : [{ t: q.t, v: q.v }]);
+  if (!draft) {
+    draft = { id: DRAFT, tool, pts: [{ t: q.t, v: q.v }, { t: q.t, v: q.v }], s: styleFor(tool) };
+    put(draft);
+  } else {
+    draft.pts.push({ t: q.t, v: q.v });
+    paint(draft);
+  }
+  on.tool(tool, draft.pts.length - 1);
+  on.change();
+}
+async function finish(pts) {
+  const t = tool, s = styleFor(t);
+  pts = pts.map(p => ({ ...p }));
+  stop();
+  if (t === 'text') { s.text = await on.askText(''); if (!s.text) return; }
+  const d = { id: newId(), tool: t, pts, s };
+  put(d); commit(); select(d.id);
+}
+
+function bindLayer() {
+  const ptr = new Map();
+  let base = null, moved = false, downAt = 0, pinch = null, stroke = false;
+  const pos = e => { const r = layer.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const two = () => { const [a, b] = [...ptr.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+
+  layer.addEventListener('pointerdown', e => {
+    if (!tool || e.target !== layer) return;
+    e.preventDefault();
+    layer.setPointerCapture(e.pointerId);
+    ptr.set(e.pointerId, pos(e));
+    if (ptr.size === 2) { pinch = two(); base = null; if (stroke) { stroke = false; dropDraft(); } return; }
+    const p = pos(e); moved = false; downAt = e.timeStamp;
+    if (TOOLS[tool].free) {
+      stroke = true;
+      const v = pick(p.x, p.y, false).v, t = floatTime(p.x);
+      draft = { id: DRAFT, tool, pts: [{ t, v }, { t, v }], s: styleFor(tool) };
+      put(draft);
+    } else if (e.pointerType === 'mouse') {
+      moveTo(p.x, p.y); base = { x: p.x, y: p.y, cx: p.x, cy: p.y }; dropPoint();
+    } else base = { x: p.x, y: p.y, cx: cursor.x, cy: cursor.y };
+  });
+  layer.addEventListener('pointermove', e => {
+    if (!tool) return;
+    const p = pos(e);
+    if (ptr.has(e.pointerId)) ptr.set(e.pointerId, p);
+    if (pinch && ptr.size === 2) { // двома пальцями графік рухається й масштабується і під час малювання
+      const q = two();
+      chart.scrollByDistance(q.x - pinch.x);
+      if (pinch.d > 10) chart.zoomAtCoordinate(q.d / pinch.d, { x: q.x, y: q.y });
+      pinch = q; moveTo(cursor.x, cursor.y);
+      return;
+    }
+    if (stroke) {
+      const last = px(draft.pts.at(-1));
+      if (Math.hypot(last.x - p.x, last.y - p.y) < 3 || draft.pts.length > 600) return;
+      draft.pts.push({ t: floatTime(p.x), v: pick(p.x, p.y, false).v }); paint(draft);
+      return;
+    }
+    if (TOOLS[tool].free) return;
+    if (e.pointerType === 'mouse') { if (base && Math.hypot(p.x - base.x, p.y - base.y) > 6) moved = true; return moveTo(p.x, p.y); }
+    if (!base) return;
+    if (!moved && Math.hypot(p.x - base.x, p.y - base.y) < 7) return;
+    moved = true;
+    moveTo(base.cx + p.x - base.x, base.cy + p.y - base.y); // приціл їде поруч, палець його не закриває
+  });
+  const up = e => {
+    if (!ptr.delete(e.pointerId)) return;
+    if (pinch) { if (!ptr.size) pinch = null; base = null; return; }
+    if (stroke) { stroke = false; if (draft?.pts.length > 3) finish(draft.pts.slice(1)); else dropDraft(); return; }
+    if (!tool || !base || e.type === 'pointercancel') { base = null; return; }
+    if (e.pointerType === 'mouse') { if (moved && draft) dropPoint(); } // протягнув із натиснутою кнопкою
+    else if (!moved && e.timeStamp - downAt < 600) dropPoint();
+    base = null;
+  };
+  layer.addEventListener('pointerup', up);
+  layer.addEventListener('pointercancel', up);
+  layer.addEventListener('wheel', e => {
+    if (!tool) return;
+    e.preventDefault();
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) chart.scrollByDistance(-e.deltaX);
+    else chart.zoomAtCoordinate(e.deltaY < 0 ? 1.1 : 0.9, pos(e));
+  }, { passive: false });
+}
+
+export function init(c, host, hooks) {
+  chart = c; on = hooks;
+  layer = h('div.layer');
+  host.append(layer);
+  bindLayer();
+  // дотик повз фігуру знімає виділення; той, що щойно її домалював, — ні
+  let d0 = null;
+  host.addEventListener('pointerdown', e => { d0 = { x: e.clientX, y: e.clientY, sel }; clicked = false; }, true);
+  host.addEventListener('pointerup', e => {
+    if (!sel || d0?.sel !== sel || e.target.closest('.hd') || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 6) return;
+    setTimeout(() => { if (!clicked) select(null); }, 60);
+  }, true);
+}

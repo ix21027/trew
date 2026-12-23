@@ -1,0 +1,19 @@
+// Оболонка працює без мережі; ціни бірж сюди ніколи не кешуються.
+// VERSION проставляє release.sh за вмістом файлів.
+const VERSION = '49e6550c84';
+const SHELL = ['./', './app.css', './manifest.webmanifest', './vendor/klinecharts.min.js', './icons/icon.svg', './icons/icon-192.png',
+  './js/app.js', './js/chart.js', './js/data.js', './js/draw.js', './js/lists.js', './js/store.js', './js/tools.js', './js/ui.js'];
+const NAME = 'trew-' + VERSION;
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(NAME).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('trew-') && k !== NAME).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return;
+  const key = e.request.mode === 'navigate' ? './' : e.request;
+  e.respondWith(caches.open(NAME).then(c => c.match(key, { ignoreSearch: true })).then(r => r ?? fetch(e.request)));
+});

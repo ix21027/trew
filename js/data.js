@@ -1,0 +1,331 @@
+// Дані бірж: свічки, живі потоки, списки символів. Усе — напряму з браузера.
+import { load, save } from './store.js';
+
+const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+
+export const TFS = [
+  { id: '1m', label: '1хв', ms: MIN, period: ['minute', 1], bn: '1m', by: '1', ok: '1m', g: 'Хвилини' },
+  { id: '3m', label: '3хв', ms: 3 * MIN, period: ['minute', 3], bn: '3m', by: '3', ok: '3m', g: 'Хвилини' },
+  { id: '5m', label: '5хв', ms: 5 * MIN, period: ['minute', 5], bn: '5m', by: '5', ok: '5m', g: 'Хвилини' },
+  { id: '15m', label: '15хв', ms: 15 * MIN, period: ['minute', 15], bn: '15m', by: '15', ok: '15m', g: 'Хвилини' },
+  { id: '30m', label: '30хв', ms: 30 * MIN, period: ['minute', 30], bn: '30m', by: '30', ok: '30m', g: 'Хвилини' },
+  { id: '1h', label: '1г', ms: HOUR, period: ['hour', 1], bn: '1h', by: '60', ok: '1H', g: 'Години' },
+  { id: '2h', label: '2г', ms: 2 * HOUR, period: ['hour', 2], bn: '2h', by: '120', ok: '2H', g: 'Години' },
+  { id: '4h', label: '4г', ms: 4 * HOUR, period: ['hour', 4], bn: '4h', by: '240', ok: '4H', g: 'Години' },
+  { id: '6h', label: '6г', ms: 6 * HOUR, period: ['hour', 6], bn: '6h', by: '360', ok: '6Hutc', g: 'Години' },
+  { id: '12h', label: '12г', ms: 12 * HOUR, period: ['hour', 12], bn: '12h', by: '720', ok: '12Hutc', g: 'Години' },
+  { id: '1D', label: '1Д', ms: DAY, period: ['day', 1], bn: '1d', by: 'D', ok: '1Dutc', g: 'Дні' },
+  { id: '1W', label: '1Т', ms: 7 * DAY, period: ['week', 1], bn: '1w', by: 'W', ok: '1Wutc', g: 'Дні' },
+  { id: '1M', label: '1М', ms: 30 * DAY, period: ['month', 1], bn: '1M', by: 'M', ok: '1Mutc', g: 'Дні' },
+];
+export const tfOf = id => TFS.find(t => t.id === id) ?? TFS[5];
+
+/** Кінець свічки (для відліку до закриття). */
+export function barEnd(ts, tf) {
+  if (tf.id !== '1M') return ts + tf.ms;
+  const d = new Date(ts);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+}
+
+// ---------------------------------------------------------------- символи
+
+export const EX = {
+  bf: { name: 'Binance', kind: 'ф’ючерс', perp: true, fam: 'bn', alt: 'by' },
+  bn: { name: 'Binance', kind: 'спот', perp: false, fam: 'bn', alt: 'bs' },
+  by: { name: 'Bybit', kind: 'ф’ючерс', perp: true, fam: 'by', alt: 'bf' },
+  bs: { name: 'Bybit', kind: 'спот', perp: false, fam: 'by', alt: 'bn' },
+  ok: { name: 'OKX', kind: 'ф’ючерс', perp: true, fam: 'ok', alt: 'bf' },
+  os: { name: 'OKX', kind: 'спот', perp: false, fam: 'ok', alt: 'bn' },
+};
+const ID_RE = /^(bf|bn|by|bs|ok|os):[A-Z0-9\-_.一-鿿]{2,40}$/u;
+export const validId = id => typeof id === 'string' && ID_RE.test(id);
+
+const QUOTES = /^(.+?)(USDT|USDC|FDUSD|TUSD|BUSD|USDE|USD1|USD|EUR|TRY|BRL|JPY|UAH|BTC|ETH|BNB|DAI)$/;
+
+export function info(id) {
+  const ex = id.slice(0, 2), sym = id.slice(3), e = EX[ex];
+  let base, quote;
+  if (e.fam === 'ok') [base, quote] = sym.split('-');
+  else if (sym.endsWith('PERP')) [base, quote] = [sym.slice(0, -4), 'USDC'];
+  else { const m = QUOTES.exec(sym); [base, quote] = m ? [m[1], m[2]] : [sym, '']; }
+  return { id, ex, sym, base, quote, ticker: base + quote + (e.perp ? '.P' : ''), exName: e.name, kind: e.kind };
+}
+
+/** Той самий інструмент на іншій біржі. */
+export function altId(id) {
+  const s = info(id), ex = EX[s.ex].alt;
+  return `${ex}:${s.base}${s.quote || 'USDT'}`;
+}
+
+// ------------------------------------------------------------------ REST
+
+export class FeedError extends Error {}
+
+async function getJson(url) {
+  let r;
+  try { r = await fetch(url, { signal: AbortSignal.timeout(9000) }); }
+  catch (e) { throw new FeedError(navigator.onLine === false ? 'offline' : 'network'); }
+  if (!r.ok) {
+    // 4xx від біржі на неіснуючий символ теж приходить сюди
+    throw new FeedError(r.status === 451 || r.status === 403 ? 'blocked' : r.status === 429 || r.status === 418 ? 'limit' : r.status === 400 ? 'symbol' : 'http');
+  }
+  return r.json();
+}
+
+// Для мереж, де api.binance.com закрито, є офіційне дзеркало публічних даних спота.
+const BN_HOSTS = ['https://api.binance.com', 'https://data-api.binance.vision'];
+let bnHost = 0;
+async function bnSpot(path) {
+  try { return await getJson(BN_HOSTS[bnHost] + path); }
+  catch (e) {
+    if (!['network', 'blocked'].includes(e.message)) throw e;
+    const other = 1 - bnHost, j = await getJson(BN_HOSTS[other] + path);
+    bnHost = other;
+    return j;
+  }
+}
+async function byGet(path) {
+  const j = await getJson('https://api.bybit.com' + path);
+  if (j.retCode !== 0) throw new FeedError(j.retCode === 10001 ? 'symbol' : j.retCode === 10006 ? 'limit' : 'http');
+  return j.result.list;
+}
+async function okGet(path) {
+  const j = await getJson('https://www.okx.com' + path);
+  if (j.code !== '0') throw new FeedError(j.code === '51001' ? 'symbol' : j.code === '50011' ? 'limit' : 'http');
+  return j.data;
+}
+
+const decs = s => { const m = /\.(\d*?)0*$/.exec(s); return m ? m[1].length : 0; };
+const mk = (t, o, h, l, c, v) => ({ timestamp: +t, open: +o, high: +h, low: +l, close: +c, volume: +v });
+
+/** Свічки за зростанням часу; `end` — лише старші за цей час. */
+export async function fetchBars(id, tf, { end = null, limit = 1000 } = {}) {
+  const { ex, sym } = info(id);
+  let raw, full;
+  if (ex === 'bn' || ex === 'bf') {
+    full = limit;
+    const q = `symbol=${sym}&interval=${tf.bn}&limit=${limit}` + (end ? `&endTime=${end - 1}` : '');
+    raw = ex === 'bn' ? await bnSpot('/api/v3/klines?' + q) : await getJson('https://fapi.binance.com/fapi/v1/klines?' + q);
+    raw = raw.map(k => k.slice(0, 6));
+  } else if (ex === 'by' || ex === 'bs') {
+    full = limit;
+    raw = await byGet(`/v5/market/kline?category=${ex === 'by' ? 'linear' : 'spot'}&symbol=${sym}&interval=${tf.by}&limit=${limit}` + (end ? `&end=${end - 1}` : ''));
+    raw = raw.map(k => k.slice(0, 6)).reverse();
+  } else {
+    full = Math.min(limit, 300);
+    const q = `instId=${sym}&bar=${tf.ok}&limit=${full}` + (end ? `&after=${end}` : '');
+    raw = await okGet('/api/v5/market/candles?' + q);
+    if (end && raw.length < full) raw = await okGet('/api/v5/market/history-candles?' + q);
+    raw = raw.map(k => [k[0], k[1], k[2], k[3], k[4], k[6]]).reverse();
+  }
+  if (end) raw = raw.filter(k => +k[0] < end);
+  let prec = 0;
+  for (const k of raw.slice(-300)) for (let i = 1; i < 5; i++) prec = Math.max(prec, decs(k[i]));
+  return { bars: raw.map(k => mk(...k)), prec: Math.min(prec, 12), more: raw.length >= full * 0.9 };
+}
+
+/** Одноразова ціна — для рядків списку, по яких потік мовчить. */
+export async function fetchQuote(id) {
+  const { ex, sym } = info(id);
+  if (ex === 'bn' || ex === 'bf') {
+    const j = ex === 'bn' ? await bnSpot('/api/v3/ticker/24hr?symbol=' + sym) : await getJson('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=' + sym);
+    return { p: j.lastPrice, o: +j.openPrice };
+  }
+  if (ex === 'by' || ex === 'bs') {
+    const [j] = await byGet(`/v5/market/tickers?category=${ex === 'by' ? 'linear' : 'spot'}&symbol=${sym}`);
+    return { p: j.lastPrice, o: +j.prevPrice24h };
+  }
+  const [j] = await okGet('/api/v5/market/ticker?instId=' + sym);
+  return { p: j.last, o: +j.open24h };
+}
+
+// ------------------------------------------------------------- WebSocket
+
+class Sock {
+  constructor(urls, proto) {
+    Object.assign(this, { urls, proto, ui: 0, ws: null, subs: new Map(), have: new Set(), tries: 0, last: 0, opens: 0 });
+    this.openFns = new Set();
+    setInterval(() => this.tick(), 5000);
+  }
+  sub(ch, fn) {
+    let set = this.subs.get(ch);
+    if (!set) this.subs.set(ch, set = new Set());
+    set.add(fn);
+    this.flushSoon();
+    return () => {
+      set.delete(fn);
+      if (!set.size && this.subs.get(ch) === set) this.subs.delete(ch);
+      this.flushSoon();
+    };
+  }
+  onOpen(fn) { this.openFns.add(fn); }
+  flushSoon() { this.ft ??= setTimeout(() => { this.ft = null; this.flush(); }, 60); }
+  flush() {
+    if (!this.subs.size) { this.idle ??= setTimeout(() => this.close(), 8000); }
+    else { clearTimeout(this.idle); this.idle = null; if (!this.ws) this.connect(); }
+    if (this.ws?.readyState !== 1) return;
+    const add = [...this.subs.keys()].filter(c => !this.have.has(c));
+    const del = [...this.have].filter(c => !this.subs.has(c));
+    // Bybit spot приймає не більше 10 каналів за одну команду
+    for (const [list, on] of [[del, false], [add, true]])
+      for (let i = 0; i < list.length; i += 10) this.ws.send(JSON.stringify(this.proto.cmd(list.slice(i, i + 10), on)));
+    del.forEach(c => this.have.delete(c));
+    add.forEach(c => this.have.add(c));
+  }
+  connect() {
+    clearTimeout(this.rt); this.rt = null;
+    let opened = false;
+    const ws = this.ws = new WebSocket(this.urls[this.ui]);
+    this.have.clear();
+    this.last = Date.now();
+    ws.onopen = () => {
+      if (ws !== this.ws) return;
+      opened = true; this.tries = 0; this.last = Date.now(); this.opens++;
+      this.flush();
+      this.openFns.forEach(f => f());
+    };
+    ws.onmessage = e => {
+      if (ws !== this.ws) return;
+      this.last = Date.now();
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      const hit = this.proto.route(m);
+      if (hit) this.subs.get(hit[0])?.forEach(f => f(hit[1]));
+    };
+    ws.onclose = () => {
+      if (ws !== this.ws) return;
+      this.ws = null; this.have.clear();
+      if (!opened) this.ui = (this.ui + 1) % this.urls.length;
+      if (this.subs.size) this.rt = setTimeout(() => this.connect(), Math.min(15000, 500 * 2 ** this.tries++));
+    };
+  }
+  close() {
+    clearTimeout(this.idle); this.idle = null;
+    const ws = this.ws; this.ws = null; this.have.clear();
+    if (ws) { ws.onclose = null; ws.close(); }
+  }
+  /** Після сну телефона сокет буває «відкритим», але мертвим. */
+  revive() {
+    if (!this.subs.size) return;
+    if (this.ws?.readyState === 1 && Date.now() - this.last < 6000) return;
+    this.close(); this.tries = 0; this.connect();
+  }
+  tick() {
+    if (this.ws?.readyState === 1) {
+      if (Date.now() - this.last > 45000) { this.close(); if (this.subs.size) this.connect(); }
+      else if ((this.beat = (this.beat ?? 0) + 1) % 4 === 0) this.ws.send(this.proto.ping);
+    } else if (this.ws?.readyState === 0 && Date.now() - this.last > 10000) {
+      const ws = this.ws; ws.onclose(); ws.onclose = null; ws.close();
+    }
+  }
+}
+
+const bnProto = {
+  cmd: (chs, on) => ({ method: on ? 'SUBSCRIBE' : 'UNSUBSCRIBE', params: chs, id: Date.now() % 1e9 }),
+  route: m => m.stream && [m.stream, m.data],
+  ping: '{"method":"LIST_SUBSCRIPTIONS","id":7}',
+};
+const byProto = {
+  cmd: (chs, on) => ({ op: on ? 'subscribe' : 'unsubscribe', args: chs }),
+  route: m => m.topic && [m.topic, m.data],
+  ping: '{"op":"ping"}',
+};
+const okProto = {
+  cmd: (chs, on) => ({ op: on ? 'subscribe' : 'unsubscribe', args: chs.map(c => { const [channel, instId] = c.split('|'); return { channel, instId }; }) }),
+  route: m => m.arg && m.data && [m.arg.channel + '|' + m.arg.instId, m.data],
+  ping: 'ping',
+};
+const S = {
+  bn: new Sock(['wss://stream.binance.com/stream', 'wss://data-stream.binance.vision/stream'], bnProto),
+  bf: new Sock(['wss://fstream.binance.com/market/stream'], bnProto),
+  by: new Sock(['wss://stream.bybit.com/v5/public/linear'], byProto),
+  bs: new Sock(['wss://stream.bybit.com/v5/public/spot'], byProto),
+  okc: new Sock(['wss://ws.okx.com/ws/v5/business'], okProto),
+  okt: new Sock(['wss://ws.okx.com/ws/v5/public'], okProto),
+};
+export const reviveAll = () => Object.values(S).forEach(s => s.revive());
+export const onReconnect = fn => Object.values(S).forEach(s => s.onOpen(fn));
+
+export function subBars(id, tf, cb) {
+  const { ex, sym } = info(id);
+  if (ex === 'bn' || ex === 'bf') return S[ex].sub(`${sym.toLowerCase()}@kline_${tf.bn}`, ({ k }) => cb(mk(k.t, k.o, k.h, k.l, k.c, k.v)));
+  if (ex === 'by' || ex === 'bs') return S[ex].sub(`kline.${tf.by}.${sym}`, d => d.forEach(k => cb(mk(k.start, k.open, k.high, k.low, k.close, k.volume))));
+  return S.okc.sub(`candle${tf.ok}|${sym}`, d => d.forEach(k => cb(mk(k[0], k[1], k[2], k[3], k[4], k[6]))));
+}
+
+/** cb({p: рядок ціни, o: ціна 24 год тому}) */
+export function subQuote(id, cb) {
+  const { ex, sym } = info(id);
+  if (ex === 'bn' || ex === 'bf') return S[ex].sub(`${sym.toLowerCase()}@miniTicker`, d => cb({ p: d.c, o: +d.o }));
+  if (ex === 'by' || ex === 'bs') {
+    const st = {}; // лінійні тикери Bybit приходять дельтами
+    return S[ex].sub('tickers.' + sym, d => {
+      Object.assign(st, d);
+      if (st.lastPrice && (d.lastPrice || d.prevPrice24h)) cb({ p: st.lastPrice, o: +st.prevPrice24h });
+    });
+  }
+  return S.okt.sub('tickers|' + sym, ([d]) => cb({ p: d.last, o: +d.open24h }));
+}
+
+// ---------------------------------------------------------- пошук символів
+
+const USD = /^(USDT|USDC|FDUSD|USD1|USD|USDE|TUSD)$/;
+const SOURCES = {
+  bf: async () => (await getJson('https://fapi.binance.com/fapi/v1/ticker/24hr')).filter(s => !s.symbol.includes('_')).map(s => [s.symbol, +s.quoteVolume]),
+  bn: async () => (await bnSpot('/api/v3/ticker/24hr?type=MINI')).filter(s => s.count > 0).map(s => [s.symbol, +s.quoteVolume]),
+  by: async () => (await byGet('/v5/market/tickers?category=linear')).filter(s => !s.symbol.includes('-')).map(s => [s.symbol, +s.turnover24h]),
+  bs: async () => (await byGet('/v5/market/tickers?category=spot')).map(s => [s.symbol, +s.turnover24h]),
+  ok: async () => (await okGet('/api/v5/market/tickers?instType=SWAP')).map(s => [s.instId, +s.volCcy24h * +s.last]),
+  os: async () => (await okGet('/api/v5/market/tickers?instType=SPOT')).map(s => [s.instId, +s.volCcy24h]),
+};
+let symbols = null, symJob = null;
+
+/** Повертає [{id, ticker, base, quote, vol}], кеш на добу; onPart — коли довантажилась ще одна біржа. */
+export function loadSymbols(onPart) {
+  if (symbols?.done) return Promise.resolve(symbols.list);
+  symJob ??= (async () => {
+    const cache = load('sym', {}), list = [];
+    let failed = 0;
+    const put = (ex, rows) => rows.forEach(([sym, lv]) => {
+      const id = `${ex}:${sym}`;
+      if (!validId(id)) return;
+      const s = info(id);
+      list.push({ id, ticker: s.ticker, base: s.base, quote: s.quote, vol: USD.test(s.quote) ? lv : 0 });
+    });
+    symbols = { list, done: false };
+    await Promise.all(Object.entries(SOURCES).map(async ([ex, get]) => {
+      const c = cache[ex];
+      try {
+        if (!c || Date.now() - c.t > DAY) {
+          // обсяг потрібен лише для порядку: порядок величини з одним знаком
+          cache[ex] = { t: Date.now(), r: (await get()).map(([s, v]) => [s, v > 1 ? Math.round(Math.log10(v) * 10) : 0]) };
+        }
+      } catch { if (!c) { failed++; return; } }
+      put(ex, cache[ex].r);
+      onPart?.(list);
+    }));
+    save('sym', cache);
+    symbols.done = failed === 0;
+    if (failed) symJob = null; // наступне відкриття пошуку спробує ще раз
+    return list;
+  })();
+  return symJob;
+}
+
+export function searchSymbols(list, q, exFilter) {
+  q = q.toUpperCase().replace(/[\s/\-]/g, '');
+  const out = [];
+  for (const s of list) {
+    if (exFilter && !exFilter.includes(s.id.slice(0, 2))) continue;
+    let r = 0;
+    if (q) {
+      if (s.base === q) r = 300;
+      else if (s.ticker === q || s.ticker === q + '.P' || s.base + s.quote === q) r = 400;
+      else if (s.base.startsWith(q)) r = 120;
+      else if (s.ticker.startsWith(q)) r = 110;
+      else if (s.base.includes(q)) r = 20;
+      else continue;
+    }
+    out.push([r + s.vol, s]);
+  }
+  return out.sort((a, b) => b[0] - a[0]).slice(0, 80).map(x => x[1]);
+}
