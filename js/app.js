@@ -381,6 +381,7 @@ function accentPick() {
     const now = view.accent || ACCENTS[0], i = ACCENTS.indexOf(now);
     [...box.children].forEach((e, k) => { const on = k === (i < 0 ? ACCENTS.length : i); e.classList.toggle('on', on); if (e !== any) e.setAttribute('aria-pressed', String(on)); });
     any.style.setProperty('--c', i < 0 ? now : 'transparent');
+    if (own.value !== now) own.value = now; // інакше повторний вибір того самого свого кольору не дав би події
   };
   const set = c => { view.accent = c === ACCENTS[0] ? '' : c; saveView(); applyAccent(); mark(); };
   mark();
