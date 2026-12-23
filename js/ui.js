@@ -17,6 +17,7 @@ const I = {
   dots: '<g fill="currentColor" stroke="none"><circle cx="6.5" cy="14" r="1.7"/><circle cx="14" cy="14" r="1.7"/><circle cx="21.5" cy="14" r="1.7"/></g>',
   magnet: '<path d="M7 5.500v9a7 7 0 0 0 14 0v-9h-4.500v9a2.5 2.5 0 0 1-5 0v-9z"/><path d="M7 10h4.500M16.5 10H21"/>',
   trash: '<path d="M6 8h16M11 8V5.500h6V8M8 8l1 14.500h10L20 8M12 12v6.500M16 12v6.5"/>',
+  star: '<path d="m14 5.200 2.700 5.600 6.100.8-4.500 4.300 1.100 6.100-5.400-3-5.400 3 1.100-6.100-4.500-4.300 6.100-.8z"/>',
   lock: '<rect x="7" y="12.5" width="14" height="10" rx="1.5"/><path d="M10 12.500V9a4 4 0 0 1 8 0v3.5"/>',
   unlock: '<rect x="7" y="12.5" width="14" height="10" rx="1.5"/><path d="M10 12.500V9a4 4 0 0 1 7.6-1.7"/>',
   gear: '<path d="M5 9h11M21 9h2M5 19h2M12 19h11"/><circle cx="18.5" cy="9" r="2.5"/><circle cx="9.5" cy="19" r="2.5"/>',
@@ -104,7 +105,7 @@ export function sheet(title, body, { full = false, onClose, tools } = {}) {
 
 /**
  * Вертикальний свайп по кнопці перебирає сусідні варіанти: вгору — далі, вниз — назад.
- * get() → {items: [{id, label, sub}], i}; вибір застосовується, коли палець відпущено.
+ * get() → {items: [{id, label, sub, icon}], i}; вибір застосовується, коли палець відпущено.
  * Під кнопкою місця мало, тому крок униз стискається під нього, а біля краю екрана перебір іде сам.
  */
 export function swipePick(el, get, onpick) {
@@ -127,10 +128,15 @@ export function swipePick(el, get, onpick) {
     if (dir) s.timer = setTimeout(tick, 260);
   };
   el.classList.add('swipe');
-  const paint = () => s.pop.replaceChildren(...[-2, -1, 0, 1, 2].map(d => {
-    const it = s.items[s.n + d];
-    return h('div' + (d ? '' : '.on'), {}, it && h('b', {}, it.label), it?.sub && h('small', {}, it.sub));
-  }));
+  const paint = () => {
+    s.pop.replaceChildren(...[-2, -1, 0, 1, 2].map(d => {
+      const it = s.items[s.n + d];
+      return h('div' + (d ? '' : '.on'), {}, it && h('b', {}, it.icon && icon(it.icon), it.label), it?.sub && h('small', {}, it.sub));
+    }));
+    // край до краю з кнопкою з того боку, де вона стоїть, і не далі за край екрана
+    const r = el.getBoundingClientRect(), w = s.pop.offsetWidth, x = r.left + r.right > innerWidth ? r.right - w : r.left;
+    s.pop.style.left = `${Math.max(8, Math.min(innerWidth - 8 - w, x))}px`;
+  };
   el.addEventListener('pointerdown', e => { eat = false; if (!e.button) s = { y: e.clientY, p: e.pointerId }; });
   el.addEventListener('pointermove', e => {
     if (!s || e.pointerId !== s.p) return;
@@ -140,9 +146,8 @@ export function swipePick(el, get, onpick) {
       Object.assign(s, get(), { k: 0, auto: 0, dir: 0 }); s.n = s.i;
       s.room = Math.max(TIGHT + SLACK, innerHeight - EDGE - s.y);
       s.down = Math.max(TIGHT, Math.min(STEP, (s.room - TIGHT - SLACK) / Math.max(1, s.i - 1)));
-      const r = el.getBoundingClientRect();
       el.setPointerCapture(e.pointerId);
-      s.pop = h('div.wheel', { 'aria-hidden': 'true', style: `right:${Math.max(8, innerWidth - r.right)}px;bottom:${innerHeight - r.top + 8}px` });
+      s.pop = h('div.wheel', { 'aria-hidden': 'true', style: `bottom:${innerHeight - el.getBoundingClientRect().top + 8}px` });
       document.body.append(s.pop); paint();
     }
     const k = steps(d), g = Math.sign(k - s.k);

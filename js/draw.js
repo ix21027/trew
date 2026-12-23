@@ -237,7 +237,7 @@ export function restyle(patch) {
   const d = selected(); if (!d) return;
   Object.assign(d.s, patch);
   paint(d); commit();
-  const { text, tf, ...keep } = d.s;
+  const { text, tf, cap, ...keep } = d.s;
   save('styles', { ...load('styles', {}), [d.tool]: keep }); // наступна така фігура — з тим самим виглядом
   on.select(d);
 }

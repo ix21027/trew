@@ -10,9 +10,11 @@ import * as D from './draw.js';
 import * as L from './lists.js';
 
 const $ = s => document.querySelector(s);
-const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', ...load('view', {}) };
+const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', side: 'right', quick: 'fib', favs: ['fib'], ...load('view', {}) };
 if (!['UTC', 'local', ...MARKETS.map(m => m.id)].includes(view.tz)) view.tz = 'UTC';
 if (!validId(view.id)) view.id = 'bf:BTCUSDT';
+view.favs = (Array.isArray(view.favs) ? view.favs : []).filter(t => Object.hasOwn(TOOLS, t));
+if (!Object.hasOwn(TOOLS, view.quick)) view.quick = 'fib';
 let ind = load('ind', { VOL: true, EMA: [25, 60, 120, 240] }), themeMode = load('theme', 'auto');
 if (!C.THEMES[themeMode]) themeMode = 'auto';
 const wide = matchMedia('(min-width: 900px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
@@ -79,8 +81,8 @@ function magnetBtn() {
 const drawHooks = {
   change() { const c = D.can(); $('#b-undo').disabled = !c.undo; $('#b-redo').disabled = !c.redo; $('#b-draw').classList.toggle('off', c.hidden); },
   tool(t, n) {
-    $('#b-fib').classList.toggle('on', t === 'fib');
-    $('#b-draw').classList.toggle('on', !!t && t !== 'fib');
+    $('#b-quick').classList.toggle('on', t === view.quick);
+    $('#b-draw').classList.toggle('on', !!t && t !== view.quick);
     const el = $('#hint');
     el.hidden = !t;
     if (t) el.replaceChildren(icon(t), h('span', {}, step(t, n)), magnetBtn(), btn('close', tr('Скасувати'), D.stop));
@@ -128,6 +130,15 @@ const levels = (d, key) => h('div.lv', {}, d.s[key].map((l, i) => {
   return h('div', {}, h('label', {}, c, h('i', { style: `background:${l.c}` })), v, sign);
 }));
 
+const PLACE = {
+  lx: [tr('Підпис'), [['left', tr('Ліворуч')], ['center', tr('По центру')], ['right', tr('Праворуч')]]],
+  ly: [tr('Щодо лінії'), [['top', tr('Над')], ['mid', tr('На лінії')], ['bot', tr('Під')]]],
+};
+const PLACE_V = { // напис на вертикалі йде знизу вгору
+  lx: [PLACE.lx[0], [['left', tr('Унизу')], ['center', tr('Посередині')], ['right', tr('Угорі')]]],
+  ly: [PLACE.ly[0], [['top', tr('Ліворуч')], ['mid', tr('На лінії')], ['bot', tr('Праворуч')]]],
+};
+
 function styleSheet(d) {
   const T = TOOLS[d.tool], box = h('div.form');
   const swatches = h('div.sw', { role: 'group', 'aria-label': tr('Колір') });
@@ -138,6 +149,14 @@ function styleSheet(d) {
     t.addEventListener('input', () => { if (t.value.trim()) D.restyle({ text: t.value }); });
     box.append(t);
   }
+  if (T.cap) {
+    const t = h('input', { type: 'text', maxlength: '80', placeholder: tr('Напис'), 'aria-label': tr('Напис'), autocomplete: 'off', enterkeyhint: 'done' });
+    t.value = d.s.cap;
+    t.addEventListener('input', () => D.restyle({ cap: t.value.trim() }));
+    t.addEventListener('keydown', e => { if (e.key === 'Enter') t.blur(); });
+    box.append(t);
+  }
+  if (d.s.lx) for (const [k, [name, opts]] of Object.entries(d.tool === 'vline' ? PLACE_V : PLACE)) box.append(h('div.fl', {}, h('span', {}, name), segmented(opts, d.s[k], v => D.restyle({ [k]: v }), name)));
   if (!T.lv && !T.fixed) { paintSw(); box.append(swatches); }
   box.append(h('div.fl', {}, h('span', {}, d.tool === 'text' ? tr('Розмір') : tr('Товщина')), segmented([1, 2, 3, 4].map(n => [n, String(n)]), d.s.w, w => D.restyle({ w }), tr('Товщина'))));
   if (d.tool !== 'text') box.append(h('div.fl', {}, h('span', {}, tr('Лінія')), segmented([[0, tr('Суцільна')], [1, tr('Штрих')], [2, tr('Крапки')]], d.s.d, v => D.restyle({ d: v }), tr('Лінія'))));
@@ -149,12 +168,29 @@ function styleSheet(d) {
   sheet(T.name, box);
 }
 
+/** Інструмент кнопки ліворуч від олівця: дотик малює ним, свайп по кнопці вибирає серед вибраних. */
+function setQuick(t) {
+  view.quick = t; saveView();
+  const b = $('#b-quick'), name = TOOLS[t].name;
+  b.replaceChildren(icon(t)); b.title = name; b.setAttribute('aria-label', name);
+}
+const starBtn = (id, name) => {
+  const b = btn('star', tr('{0}: у вибране', name), () => {
+    view.favs = view.favs.includes(id) ? view.favs.filter(x => x !== id) : [...view.favs, id];
+    if (!view.favs.includes(view.quick)) setQuick(view.favs[0] ?? 'fib');
+    saveView(); paint();
+  });
+  const paint = () => { const on = view.favs.includes(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+  paint();
+  return b;
+};
+
 function drawSheet() {
   const box = h('div'), groups = {};
   for (const [id, t] of Object.entries(TOOLS)) (groups[t.g] ??= []).push([id, t]);
   const c = D.can();
   const s = sheet(tr('Малювання'), box, { tools: magnetBtn() });
-  for (const [g, ts] of Object.entries(groups)) box.append(h('h3', {}, g), h('div.tools', {}, ts.map(([id, t]) => h('button', { type: 'button', onclick: () => { s.shut(); D.start(id); } }, icon(id), h('span', {}, t.name)))));
+  for (const [g, ts] of Object.entries(groups)) box.append(h('h3', {}, g), h('div.tools', {}, ts.map(([id, t]) => h('div', {}, h('button.t', { type: 'button', onclick: () => { s.shut(); D.start(id); } }, icon(id), h('span', {}, t.name)), starBtn(id, t.name)))));
   if (c.count) box.append(h('h3', {}, tr('Усі малюнки')),
     toggle(tr('Сховати'), c.hidden, v => D.setHidden(v)),
     h('button.row.red', { type: 'button', onclick: () => { s.shut(); D.removeAll(); toast(tr('Малюнки видалено'), tr('Повернути'), D.undo); } }, icon('trash'), h('span', {}, tr('Видалити всі ({0})', c.count))));
@@ -300,6 +336,7 @@ function menu() {
     h('button.row', { type: 'button', onclick: profileSheet }, h('span', {}, tr('Профіль')), h('span.sp'), h('b', {}, profiles().find(p => p.on).name), icon('down')),
     themeRow(themeSheet),
     h('div.fl', {}, h('span', {}, tr('Мова')), segmented([['en', 'English'], ['uk', 'Українська']], lang, v => { if (v !== lang && save('lang', v)) { sessionStorage.setItem('trew:tab', 'menu'); location.reload(); } }, tr('Мова'))),
+    h('div.fl', {}, h('span', {}, tr('Тикер і таймфрейм')), segmented([['left', tr('Ліворуч')], ['right', tr('Праворуч')]], view.side, v => { view.side = v; saveView(); layBar(); }, tr('Тикер і таймфрейм'))),
     h('button.row', { type: 'button', onclick: exportData }, h('span', {}, tr('Експорт налаштувань'))),
     h('button.row', { type: 'button', onclick: importData }, h('span', {}, tr('Імпорт налаштувань'))),
     !standalone && h('button.row', { type: 'button', onclick: async () => { if (installEvt) { installEvt.prompt(); } else howInstall(); } }, h('span', {}, tr('Встановити як додаток')))));
@@ -326,6 +363,13 @@ function applyTheme() {
 
 // ------------------------------------------------------------------ старт
 
+let bar;
+/** Нижня панель: тикер з таймфреймом і «⋯» зі скасуванням стоять по різних краях, інструменти між ними. */
+function layBar() {
+  const { sym, tf, sp, quick, draw, fx, undo, redo, dots } = bar;
+  $('#tools').replaceChildren(...(view.side === 'left' ? [sym, tf, sp, quick, draw, fx, undo, redo, dots] : [dots, undo, redo, sp, quick, draw, fx, tf, sym]));
+}
+
 function boot() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[aria-label]')) { el.setAttribute('aria-label', tr(el.getAttribute('aria-label'))); if (el.title) el.title = tr(el.title); }
@@ -339,15 +383,20 @@ function boot() {
   C.setScale({ log: view.log, inv: view.inv });
   C.setIndicators(ind);
 
-  $('#tools').append(
-    btn('dots', tr('Ще'), moreSheet), btn('undo', tr('Скасувати дію'), D.undo), btn('redo', tr('Повернути дію'), D.redo),
-    h('span.sp'),
-    btn('fib', TOOLS.fib.name, () => (D.activeTool() === 'fib' ? D.stop() : D.start('fib'))),
-    btn('pencil', tr('Малювання'), () => (D.activeTool() && D.activeTool() !== 'fib' ? D.stop() : drawSheet())), btn('fx', tr('Індикатори'), indSheet),
-    h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
-    h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)));
-  const [, un, re, , fib, draw] = $('#tools').children;
-  fib.id = 'b-fib'; draw.id = 'b-draw'; un.id = 'b-undo'; re.id = 'b-redo';
+  bar = {
+    dots: btn('dots', tr('Ще'), moreSheet), undo: btn('undo', tr('Скасувати дію'), D.undo), redo: btn('redo', tr('Повернути дію'), D.redo), sp: h('span.sp'),
+    quick: btn(view.quick, '', () => (D.activeTool() === view.quick ? D.stop() : D.start(view.quick))),
+    draw: btn('pencil', tr('Малювання'), () => (D.activeTool() && D.activeTool() !== view.quick ? D.stop() : drawSheet())), fx: btn('fx', tr('Індикатори'), indSheet),
+    tf: h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
+    sym: h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
+  };
+  for (const k of ['undo', 'redo', 'quick', 'draw']) bar[k].id = 'b-' + k;
+  layBar(); setQuick(view.quick);
+  swipePick($('#b-quick'), () => {
+    const all = Object.keys(TOOLS).filter(t => t === view.quick || view.favs.includes(t));
+    if (all.length < 2) toast(tr('Познач інструменти зірочкою в меню малювання'));
+    return { items: all.map(t => ({ id: t, label: TOOLS[t].name, icon: t })), i: all.indexOf(view.quick) };
+  }, t => { D.stop(); setQuick(t); D.start(t); });
   swipePick($('#b-sym'), () => {
     const id = C.cur.id ?? view.id, ids = L.current().items, all = ids.includes(id) ? ids : [id, ...ids];
     return { items: all.map(x => { const s = info(x); return { id: x, label: s.ticker, sub: s.exName }; }), i: all.indexOf(id) };

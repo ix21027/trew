@@ -38,6 +38,24 @@ K.registerFigure({
   },
 });
 
+// Напис уздовж лінії: повернутий разом із нею; на самій лінії лежить на плашці кольору тла.
+const CAP = 13;
+K.registerFigure({
+  name: 'cap',
+  draw(ctx, { x, y, angle, text, align, dy }, s) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(angle);
+    ctx.font = `${CAP}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = dy < 0 ? 'bottom' : dy > 0 ? 'top' : 'middle';
+    if (!dy) { const w = ctx.measureText(text).width + 8; ctx.fillStyle = s.bg; ctx.fillRect(align === 'left' ? -4 : align === 'right' ? 4 - w : -w / 2, -CAP * 0.7, w, CAP * 1.4); }
+    ctx.fillStyle = s.color; ctx.fillText(text, 0, dy);
+    ctx.restore();
+  },
+  checkEventOn: (p, { x, y, angle, text, align, dy }) => {
+    const c = Math.cos(angle), n = Math.sin(angle), u = (p.x - x) * c + (p.y - y) * n, v = (p.y - y) * c - (p.x - x) * n, w = text.length * CAP * 0.6, l = align === 'left' ? 0 : align === 'right' ? -w : -w / 2;
+    return u >= l && u <= l + w && Math.abs(v - Math.sign(dy) * CAP * 0.8) <= CAP;
+  },
+});
+
 export const DASH = [[], [6, 5], [1.5, 4]];
 const line = (pts, s, over = {}) => ({
   type: 'line', attrs: { coordinates: pts },
@@ -60,6 +78,24 @@ const beyond = (a, b) => {
   const k = 20000 / l;
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
 };
+
+/** Частина відрізка, що видно на екрані; null — жодної. */
+function seen(a, b, e) {
+  let lo = 0, hi = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x], [dx, e.w - a.x], [-dy, a.y], [dy, e.h - a.y]]) {
+    if (!p) { if (q < 0) return null; } else if (p < 0) lo = Math.max(lo, q / p); else hi = Math.min(hi, q / p);
+  }
+  return lo < hi ? [lo, hi].map(t => ({ x: a.x + dx * t, y: a.y + dy * t })) : null;
+}
+/** Напис на лінії a→b. Там, де лінія нескінченна (all), місце рахується від видимої частини — напис не ховається за край. */
+function caption([a, b], s, e, all) {
+  const l = s.cap ? (all ? seen(a, b, e) : [a, b]) : null;
+  if (!l) return [];
+  // читається зліва направо, на вертикалі — знизу вгору
+  const [p, q] = l[0].x < l[1].x || (l[0].x === l[1].x && l[0].y > l[1].y) ? l : [l[1], l[0]], angle = Math.atan2(q.y - p.y, q.x - p.x), k = { left: 0, center: 0.5, right: 1 }[s.lx], gap = { left: 6, center: 0, right: -6 }[s.lx];
+  return [{ type: 'cap', attrs: { x: p.x + (q.x - p.x) * k + Math.cos(angle) * gap, y: p.y + (q.y - p.y) * k + Math.sin(angle) * gap, angle, text: String(s.cap), align: s.lx, dy: { top: -s.w - 3, mid: 0, bot: s.w + 3 }[s.ly] }, styles: { color: s.c, bg: e.bg } }];
+}
 
 export const FIB = [
   [-0.61, '#2962ff', 1], [-0.27, '#ab47bc', 1], [-0.18, '#26a69a', 1],
@@ -181,7 +217,7 @@ function measure(c, m, e) {
 }
 
 /** Вила Ендрюса: медіана з першої точки через середину другої й третьої, паралельні на 0.5 і 1. */
-function fork(c, m) {
+function fork(c, m, e) {
   if (c.length < 2) return [];
   if (c.length < 3) return [line([c[0], c[1]], m.s)];
   const [a, b, d] = c, mid = { x: (b.x + d.x) / 2, y: (b.y + d.y) / 2 }, far = beyond(a, mid), v = { x: far.x - a.x, y: far.y - a.y };
@@ -189,7 +225,7 @@ function fork(c, m) {
   const [u, w] = [run(1), run(-1)];
   return [
     m.s.fill && { type: 'polygon', ignoreEvent: true, attrs: { coordinates: [u[0], u[1], w[1], w[0]] }, styles: { style: 'fill', color: rgba(m.s.c, 0.08) } },
-    line([a, far], m.s), line([b, d], m.s), line(u, m.s), line(w, m.s), line(run(0.5), { ...m.s, w: 1, d: 1 }), line(run(-0.5), { ...m.s, w: 1, d: 1 }), hit([[a, far], u, w, [b, d]]),
+    line([a, far], m.s), line([b, d], m.s), line(u, m.s), line(w, m.s), line(run(0.5), { ...m.s, w: 1, d: 1 }), line(run(-0.5), { ...m.s, w: 1, d: 1 }), hit([[a, far], u, w, [b, d]]), ...caption([a, far], m.s, e, true),
   ];
 }
 
@@ -218,38 +254,42 @@ function fib(c, m, e) {
     out.push(line([a, b], { ...s, c: l.c }));
     segs.push([a, b]);
     if (!shown.includes(l)) continue;
-    const t = `${l.v} (${e.fmt(l.price)})`, w = t.length * 6.2 + 6;
-    // ціна зліва від рівнів, а якщо там край екрана — над лінією
-    out.push(x0 >= w ? label(x0 - 5, l.y, t, l.c, 'right') : label(Math.max(x0, 0) + 4, l.y - 3, t, l.c, 'left', 'bottom'));
+    const t = `${l.v} (${e.fmt(l.price)})`, w = t.length * 6.2 + 6, from = Math.max(x0, 0), to = Math.min(x1, e.w);
+    // збоку від рівнів, а якщо там край екрана — усередині; «на лінії» там нечитно, тож над нею
+    const aside = s.lx === 'left' ? x0 >= w : s.lx === 'right' && x1 + w <= e.w, ly = s.ly === 'mid' && !aside && s.lx !== 'center' ? 'top' : s.ly;
+    const [x, align] = s.lx === 'center' ? [(from + to) / 2, 'center'] : (s.lx === 'left') === aside ? [s.lx === 'left' ? x0 - 5 : to - 4, 'right'] : [s.lx === 'left' ? from + 4 : x1 + 5, 'left'];
+    const text = label(x, l.y + { top: -3, mid: 0, bot: 3 }[ly], t, l.c, align, { top: 'bottom', mid: 'middle', bot: 'top' }[ly]);
+    if (ly === 'mid' && !aside) Object.assign(text.styles, { backgroundColor: e.bg, paddingLeft: 4, paddingRight: 4 });
+    out.push(text);
   }
   if (s.trend !== false) for (let i = 1; i < c.length; i++) segs.push([c[i - 1], c[i]]);
   return [...out, ...guide, hit(segs)];
 }
 
-const one = f => (c, m, e) => { const l = f(c, m, e); return [line(l, m.s), hit([l])]; };
-const two = f => (c, m, e) => (c.length < 2 ? [] : one(f)(c, m, e));
+const one = (f, all) => (c, m, e) => { const l = f(c, m, e); return [line(l, m.s), hit([l]), ...caption(l, m.s, e, all)]; };
+const two = (f, all) => (c, m, e) => (c.length < 2 ? [] : one(f, all)(c, m, e));
 
 // дві додаткові ручки на протилежних кутах
 const CORNERS = [
   { get: p => ({ t: p[1].t, v: p[0].v }), set: (p, q) => { p[1].t = q.t; p[0].v = q.v; } },
   { get: p => ({ t: p[0].t, v: p[1].v }), set: (p, q) => { p[0].t = q.t; p[1].v = q.v; } },
 ];
-const FIB_OPTS = [['trend', tr('Лінія тренду')], ['right', tr('Продовжити праворуч')], ['left', tr('Продовжити ліворуч')], ['rev', tr('Розвернути рівні')]], FIB_DEF = { trend: true, left: false, right: false, rev: false };
+const FIB_OPTS = [['trend', tr('Лінія тренду')], ['right', tr('Продовжити праворуч')], ['left', tr('Продовжити ліворуч')], ['rev', tr('Розвернути рівні')]], FIB_DEF = { trend: true, left: false, right: false, rev: false, lx: 'left', ly: 'mid' };
 
 /**
- * n — скільки точок ставить людина; fig — фігури. fixed — кольори задані змістом; plain — без вигляду лінії;
+ * cap — на лінії може бути напис; n — скільки точок ставить людина; fig — фігури. fixed — кольори задані змістом; plain — без вигляду лінії;
  * lv — набори рівнів для редактора; opts — перемикачі; def — початкові налаштування; range — пам’ятає таймфрейм точок.
  */
 export const TOOLS = {
-  trend: { n: 2, name: tr('Лінія тренду'), g: tr('Лінії'), fig: two(c => [c[0], c[1]]) },
-  ray: { n: 2, name: tr('Промінь'), g: tr('Лінії'), fig: two(c => [c[0], beyond(c[0], c[1])]) },
-  ext: { n: 2, name: tr('Пряма'), g: tr('Лінії'), fig: two(c => [beyond(c[1], c[0]), beyond(c[0], c[1])]) },
-  hline: { n: 1, name: tr('Горизонтальна лінія'), g: tr('Лінії'), only: 'v', fig: one((c, m, e) => [{ x: 0, y: c[0].y }, { x: e.w, y: c[0].y }]) },
-  hray: { n: 1, name: tr('Горизонтальний промінь'), g: tr('Лінії'), fig: one((c, m, e) => [c[0], { x: Math.max(e.w, c[0].x), y: c[0].y }]) },
-  vline: { n: 1, name: tr('Вертикальна лінія'), g: tr('Лінії'), only: 't', fig: one((c, m, e) => [{ x: c[0].x, y: 0 }, { x: c[0].x, y: e.h }]) },
+  trend: { n: 2, name: tr('Лінія тренду'), g: tr('Лінії'), cap: true, fig: two(c => [c[0], c[1]]) },
+  ray: { n: 2, name: tr('Промінь'), g: tr('Лінії'), cap: true, fig: two(c => [c[0], beyond(c[0], c[1])], true) },
+  ext: { n: 2, name: tr('Пряма'), g: tr('Лінії'), cap: true, fig: two(c => [beyond(c[1], c[0]), beyond(c[0], c[1])], true) },
+  hline: { n: 1, name: tr('Горизонтальна лінія'), g: tr('Лінії'), only: 'v', cap: true, fig: one((c, m, e) => [{ x: 0, y: c[0].y }, { x: e.w, y: c[0].y }], true) },
+  hray: { n: 1, name: tr('Горизонтальний промінь'), g: tr('Лінії'), cap: true, fig: one((c, m, e) => [c[0], { x: Math.max(e.w, c[0].x), y: c[0].y }], true) },
+  vline: { n: 1, name: tr('Вертикальна лінія'), g: tr('Лінії'), only: 't', cap: true, fig: one((c, m, e) => [{ x: c[0].x, y: 0 }, { x: c[0].x, y: e.h }], true) },
   channel: {
-    n: 3, name: tr('Паралельний канал'), g: tr('Лінії'), fill: true,
-    fig(c, m) {
+    n: 3, name: tr('Паралельний канал'), g: tr('Лінії'), fill: true, cap: true,
+    fig(c, m, e) {
       if (c.length < 2) return [];
       if (c.length < 3) return [line([c[0], c[1]], m.s)];
       const dx = c[1].x - c[0].x, k = dx ? (c[1].y - c[0].y) / dx : 0;
@@ -258,11 +298,11 @@ export const TOOLS = {
       const mid = [{ x: c[0].x, y: c[0].y + off / 2 }, { x: c[1].x, y: c[1].y + off / 2 }];
       return [
         m.s.fill && { type: 'polygon', attrs: { coordinates: [c[0], c[1], b, a] }, styles: { style: 'fill', color: rgba(m.s.c, 0.12) } },
-        line([c[0], c[1]], m.s), line([a, b], m.s), line(mid, { ...m.s, w: 1, d: 1 }), hit([[c[0], c[1]], [a, b]]),
+        line([c[0], c[1]], m.s), line([a, b], m.s), line(mid, { ...m.s, w: 1, d: 1 }), hit([[c[0], c[1]], [a, b]]), ...caption([c[0], c[1]], m.s, e),
       ];
     },
   },
-  fork: { n: 3, name: tr('Вила Ендрюса'), g: tr('Лінії'), fill: true, fig: fork },
+  fork: { n: 3, name: tr('Вила Ендрюса'), g: tr('Лінії'), fill: true, cap: true, fig: fork },
   fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l })), ...FIB_DEF }) },
   fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l, on: l.on && l.v >= 0 })), ...FIB_DEF }) },
   gann: { n: 2, name: tr('Коробка Ганна'), g: tr('Фібоначчі й Ганн'), fill: true, fig: gann, thin: true, extra: CORNERS, lv: { lv: tr('Рівні ціни'), tl: tr('Рівні часу') }, opts: [['angles', tr('Кути')], ['rev', tr('Розвернути рівні')]], def: () => ({ lv: GANN.map(l => ({ ...l })), tl: GANN.map(l => ({ ...l })), angles: false, rev: false }) },
@@ -285,12 +325,12 @@ export const TOOLS = {
   },
   tri: { n: 3, name: tr('Трикутник'), g: tr('Фігури'), fill: true, fig: (c, m) => (c.length < 2 ? [] : c.length < 3 ? [line(c, m.s)] : poly(c, m.s)) },
   arrow: {
-    n: 2, name: tr('Стрілка'), g: tr('Фігури'),
-    fig(c, m) {
+    n: 2, name: tr('Стрілка'), g: tr('Фігури'), cap: true,
+    fig(c, m, e) {
       if (c.length < 2) return [];
       const [a, b] = c, ang = Math.atan2(b.y - a.y, b.x - a.x), L = 9 + m.s.w * 2;
       const wing = d => ({ x: b.x - L * Math.cos(ang + d), y: b.y - L * Math.sin(ang + d) });
-      return [line([a, b], m.s), line([wing(0.5), b, wing(-0.5)], { ...m.s, d: 0 }), hit([[a, b]])];
+      return [line([a, b], m.s), line([wing(0.5), b, wing(-0.5)], { ...m.s, d: 0 }), hit([[a, b]]), ...caption([a, b], m.s, e)];
     },
   },
   brush: { free: true, name: tr('Пензель'), g: tr('Фігури'), fig: (c, m) => (c.length < 2 ? [] : [line(c, m.s, { smooth: true }), hit(c.slice(1).map((p, i) => [c[i], p]))]) },
@@ -306,5 +346,6 @@ export const TOOLS = {
 export const defaults = tool => ({
   c: TOOLS[tool].color ?? '#2962ff', w: tool === 'text' || TOOLS[tool].thin ? 1 : 2, d: 0,
   ...(TOOLS[tool].fill ? { fill: true } : {}),
+  ...(TOOLS[tool].cap ? { cap: '', lx: 'center', ly: 'top' } : {}),
   ...TOOLS[tool].def?.(),
 });
