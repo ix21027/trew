@@ -10,11 +10,12 @@ import * as D from './draw.js';
 import * as L from './lists.js';
 
 const $ = s => document.querySelector(s);
-const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', side: 'right', quick: 'fib', favs: ['fib'], ...load('view', {}) };
+const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', side: 'right', beside: 'sym', favTf: ['15m', '1h', '4h', '1D'], quick: 'fib', favs: ['fib'], ...load('view', {}) };
 if (!['UTC', 'local', ...MARKETS.map(m => m.id)].includes(view.tz)) view.tz = 'UTC';
 if (!validId(view.id)) view.id = 'bf:BTCUSDT';
 view.favs = (Array.isArray(view.favs) ? view.favs : []).filter(t => Object.hasOwn(TOOLS, t));
 if (!Object.hasOwn(TOOLS, view.quick)) view.quick = 'fib';
+if (!Array.isArray(view.favTf)) view.favTf = [];
 let ind = load('ind', { VOL: true, EMA: [25, 60, 120, 240] }), themeMode = load('theme', 'auto');
 if (!C.THEMES[themeMode]) themeMode = 'auto';
 const wide = matchMedia('(min-width: 900px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
@@ -47,7 +48,7 @@ const ERR = {
 const hooks = {
   loading(on, id, tf) {
     $('#bar').hidden = !on;
-    if (on) { $('#err').hidden = true; $('#b-sym b').textContent = info(id).ticker; $('#b-tf').textContent = tf.label; }
+    if (on) { $('#err').hidden = true; bar.sym.firstChild.textContent = info(id).ticker; layTfs(tf.id); }
   },
   error(kind, id, tf) {
     const s = info(id), text = (ERR[kind] ?? ERR.http).replace('{ex}', s.exName).replace('{t}', s.ticker), alt = altId(id);
@@ -201,12 +202,24 @@ function drawSheet() {
 function tfSheet() {
   const groups = {};
   TFS.forEach(t => (groups[t.g] ??= []).push(t));
+  let edit = false; // зірочка в заголовку: дотик не відкриває таймфрейм, а ставить його на нижню панель
+  const star = view.beside === 'tfs' && btn('star', tr('Обрати для панелі'), () => { edit = !edit; paint(); });
+  const fav = (t, on = !view.favTf.includes(t.id)) => { view.favTf = [...view.favTf.filter(x => x !== t.id), ...(on ? [t.id] : [])]; saveView(); layTfs(); paint(); };
   const pick = t => { s.shut(); C.show(C.cur.id ?? view.id, t.id); };
-  const cell = t => h('button' + (t.id === view.tf ? '.on' : ''), { type: 'button', onclick: () => pick(t) }, t.label);
-  const own = h('div');
+  const cell = t => {
+    const on = edit ? view.favTf.includes(t.id) : t.id === view.tf;
+    return h('button' + (on ? '.on' : ''), { type: 'button', ...(edit ? { 'aria-pressed': String(on) } : {}), onclick: () => (edit ? fav(t) : pick(t)) }, t.label);
+  };
+  const box = h('div');
   const paint = () => {
     const ts = customTfs();
-    own.replaceChildren(...(ts.length ? [h('h3', {}, tr('Свої')), h('div.grid.own', {}, ts.map(t => h('div', {}, cell(t), btn('close', tr('Прибрати {0}', t.label), () => { removeTf(t.id); paint(); }))))] : []));
+    box.classList.toggle('stars', edit);
+    if (star) { star.classList.toggle('on', edit); star.setAttribute('aria-pressed', String(edit)); }
+    box.replaceChildren(...[
+      edit && h('p', {}, tr('Познач таймфрейми для нижньої панелі')),
+      ...Object.entries(groups).flatMap(([g, list]) => [h('h3', {}, g), h('div.grid', {}, list.map(cell))]),
+      ...(ts.length ? [h('h3', {}, tr('Свої')), h('div.grid.own', {}, ts.map(t => h('div', {}, cell(t), btn('close', tr('Прибрати {0}', t.label), () => { removeTf(t.id); layTfs(); paint(); }))))] : []),
+    ].filter(Boolean));
   };
   let unit = 'm';
   const n = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', enterkeyhint: 'done', 'aria-label': tr('Свій інтервал'), placeholder: '45' });
@@ -214,10 +227,10 @@ function tfSheet() {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const t = addTf(/^\d+$/.test(n.value.trim()) ? +n.value : NaN, unit);
-    if (t) pick(t); else toast(tr('Від 1 до {0} {1}', UNITS[unit].max, UNITS[unit].name));
+    if (t && edit) { n.value = ''; fav(t, true); } else if (t) pick(t); else toast(tr('Від 1 до {0} {1}', UNITS[unit].max, UNITS[unit].name));
   });
   paint();
-  const s = sheet(tr('Таймфрейм'), [...Object.entries(groups).map(([g, ts]) => [h('h3', {}, g), h('div.grid', {}, ts.map(cell))]).flat(), own, h('h3', {}, tr('Свій інтервал')), form]);
+  const s = sheet(tr('Таймфрейм'), [box, h('h3', {}, tr('Свій інтервал')), form], { tools: star });
 }
 
 function indSheet() {
@@ -337,6 +350,10 @@ function menu() {
     themeRow(themeSheet),
     h('div.fl', {}, h('span', {}, tr('Мова')), segmented([['en', 'English'], ['uk', 'Українська']], lang, v => { if (v !== lang && save('lang', v)) { sessionStorage.setItem('trew:tab', 'menu'); location.reload(); } }, tr('Мова'))),
     h('div.fl', {}, h('span', {}, tr('Тикер і таймфрейм')), segmented([['left', tr('Ліворуч')], ['right', tr('Праворуч')]], view.side, v => { view.side = v; saveView(); layBar(); }, tr('Тикер і таймфрейм'))),
+    h('div.fl', {}, h('span', {}, tr('Поруч із таймфреймом')), segmented([['sym', tr('Тикер')], ['tfs', tr('Обрані')]], view.beside, v => {
+      view.beside = v; saveView(); layBar();
+      if (v === 'tfs') toast(tr('Щоб змінити набір, торкнись поточного таймфрейму, а потім зірочки'));
+    }, tr('Поруч із таймфреймом'))),
     h('button.row', { type: 'button', onclick: exportData }, h('span', {}, tr('Експорт налаштувань'))),
     h('button.row', { type: 'button', onclick: importData }, h('span', {}, tr('Імпорт налаштувань'))),
     !standalone && h('button.row', { type: 'button', onclick: async () => { if (installEvt) { installEvt.prompt(); } else howInstall(); } }, h('span', {}, tr('Встановити як додаток')))));
@@ -363,11 +380,22 @@ function applyTheme() {
 
 // ------------------------------------------------------------------ старт
 
-let bar;
+let bar, barTf = view.tf;
 /** Нижня панель: тикер з таймфреймом і «⋯» зі скасуванням стоять по різних краях, інструменти між ними. */
 function layBar() {
-  const { sym, tf, sp, quick, draw, fx, undo, redo, dots } = bar;
-  $('#tools').replaceChildren(...(view.side === 'left' ? [sym, tf, sp, quick, draw, fx, undo, redo, dots] : [dots, undo, redo, sp, quick, draw, fx, tf, sym]));
+  const { sym, tf, tfs, sp, quick, draw, fx, undo, redo, dots } = bar, own = view.beside === 'tfs' ? [tfs] : view.side === 'left' ? [sym, tf] : [tf, sym];
+  $('#tools').replaceChildren(...(view.side === 'left' ? [...own, sp, quick, draw, fx, undo, redo, dots] : [dots, undo, redo, sp, quick, draw, fx, ...own]));
+  layTfs();
+}
+/** Обрані таймфрейми замість тикера. Поточний серед них — сама кнопка таймфрейму: зі свайпом і списком від дотику. */
+function layTfs(now = barTf) {
+  const { tf, tfs } = bar, t0 = tfOf(barTf = now);
+  tf.textContent = t0.label;
+  if (view.beside !== 'tfs') return;
+  const x = tfs.scrollLeft, ts = [...new Set([...allTfs().filter(t => view.favTf.includes(t.id)), t0])].sort((a, b) => a.ms - b.ms);
+  tfs.replaceChildren(...ts.map(t => (t === t0 ? tf : h('button.tf', { type: 'button', onclick: () => C.show(C.cur.id ?? view.id, t.id) }, t.label))));
+  // поточний видно завжди, разом із краєм сусіднього
+  tfs.scrollLeft = Math.max(Math.min(x, tf.offsetLeft - 20), tf.offsetLeft + tf.offsetWidth + 20 - tfs.clientWidth);
 }
 
 function boot() {
@@ -388,6 +416,7 @@ function boot() {
     quick: btn(view.quick, '', () => (D.activeTool() === view.quick ? D.stop() : D.start(view.quick))),
     draw: btn('pencil', tr('Малювання'), () => (D.activeTool() && D.activeTool() !== view.quick ? D.stop() : drawSheet())), fx: btn('fx', tr('Індикатори'), indSheet),
     tf: h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
+    tfs: h('div.tfs', { role: 'group', 'aria-label': tr('Обрані таймфрейми') }),
     sym: h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
   };
   for (const k of ['undo', 'redo', 'quick', 'draw']) bar[k].id = 'b-' + k;
@@ -397,11 +426,11 @@ function boot() {
     if (all.length < 2) toast(tr('Познач інструменти зірочкою в меню малювання'));
     return { items: all.map(t => ({ id: t, label: TOOLS[t].name, icon: t })), i: all.indexOf(view.quick) };
   }, t => { D.stop(); setQuick(t); D.start(t); });
-  swipePick($('#b-sym'), () => {
+  swipePick(bar.sym, () => {
     const id = C.cur.id ?? view.id, ids = L.current().items, all = ids.includes(id) ? ids : [id, ...ids];
     return { items: all.map(x => { const s = info(x); return { id: x, label: s.ticker, sub: s.exName }; }), i: all.indexOf(id) };
   }, openSymbol);
-  swipePick($('#b-tf'), () => {
+  swipePick(bar.tf, () => {
     const now = tfOf(view.tf), all = allTfs(), ts = all.includes(now) ? all : [...all, now].sort((a, b) => a.ms - b.ms);
     return { items: ts.map(t => ({ id: t.id, label: t.label })), i: ts.indexOf(now) };
   }, id => C.show(C.cur.id ?? view.id, id));
