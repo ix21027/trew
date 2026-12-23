@@ -419,18 +419,27 @@ function boot() {
   $('#auto').addEventListener('click', () => { C.autoScale(); $('#auto').hidden = true; });
   for (const ev of ['pointerup', 'pointercancel', 'dblclick']) $('#host').addEventListener(ev, () => setTimeout(() => { $('#auto').hidden = C.isAuto(); }, 60));
   // клавіатура телефона: якщо піти в інший додаток, не закривши її, сторінка лишається піднятою й після повернення
+  const typing = () => !!document.activeElement?.matches('input[type=text], input[type=search]');
+  // iPhone (з iOS 27.3) вкорочує сторінку й на клавіатуру чужого додатка, з якого сюди перейшли, — внизу лишалась темна смуга.
+  // Тому на клавіатуру зважаємо, лише поки пишуть у нашому полі.
+  const vp = $('meta[name=viewport]'), keyboard = () => {
+    const c = vp.content.replace(/interactive-widget=[a-z-]+/, `interactive-widget=${typing() ? 'resizes' : 'overlays'}-content`);
+    if ('standalone' in navigator && vp.content !== c) vp.content = c;
+  };
+  keyboard(); addEventListener('focusin', () => typing() && keyboard());
   const settle = () => {
-    if (document.activeElement?.matches('input')) return;
+    if (typing()) return;
     const el = document.documentElement;
     if (!el.scrollTop && !scrollY && !visualViewport?.offsetTop) return;
     el.style.height = 'calc(100% + 1px)'; scrollTo(0, 1); // нульовий зсув браузер пропускає, тому рухаємо на піксель і назад
     requestAnimationFrame(() => { scrollTo(0, 0); el.style.height = ''; });
   };
-  const settleSoon = () => [0, 120, 500].forEach(ms => setTimeout(settle, ms));
+  const settleSoon = () => { [0, 120, 500].forEach(ms => setTimeout(settle, ms)); setTimeout(keyboard, 500); }; // не раніше, ніж клавіатура сховається: інакше iPhone не прибере її відступ
+  document.addEventListener('close', settleSoon, true); // шторку закрили, не вийшовши з поля
   addEventListener('focusout', settleSoon); addEventListener('pageshow', settleSoon);
   visualViewport?.addEventListener('resize', settleSoon);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) document.activeElement?.matches('input') && document.activeElement.blur(); else settleSoon();
+    if (document.hidden) typing() && document.activeElement.blur(); else settleSoon();
     go(tab);
     if (!document.hidden) { reviveAll(); C.catchUp(); }
   });
