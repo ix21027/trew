@@ -98,10 +98,27 @@ export function sheet(title, body, { full = false, onClose, tools } = {}) {
 /**
  * Вертикальний свайп по кнопці перебирає сусідні варіанти: вгору — далі, вниз — назад.
  * get() → {items: [{id, label, sub}], i}; вибір застосовується, коли палець відпущено.
+ * Під кнопкою місця мало, тому крок униз стискається під нього, а біля краю екрана перебір іде сам.
  */
 export function swipePick(el, get, onpick) {
-  const START = 14, STEP = 34;
+  const START = 14, STEP = 34, TIGHT = 12, EDGE = 26, SLACK = 3;
   let s = null, eat = false;
+  // скільки кроків дає зсув d (вгору — додатний)
+  const steps = d => {
+    if (d >= 0) return d < START ? 0 : 1 + Math.floor((d - START) / STEP);
+    const v = Math.min(-d, s.room);
+    return v < TIGHT ? 0 : -1 - Math.floor((v - TIGHT) / s.down);
+  };
+  const set = () => {
+    const n = Math.max(0, Math.min(s.items.length - 1, s.i + s.k + s.auto));
+    if (n !== s.n) { s.n = n; paint(); navigator.vibrate?.(5); }
+  };
+  const roll = dir => { // палець біля краю: далі перебираємо за часом
+    if (s.dir === dir) return;
+    clearTimeout(s.timer); s.dir = dir;
+    const tick = () => { if (!s?.items[s.n + dir]) return; s.auto += dir; set(); s.timer = setTimeout(tick, 130); };
+    if (dir) s.timer = setTimeout(tick, 260);
+  };
   el.classList.add('swipe');
   const paint = () => s.pop.replaceChildren(...[-2, -1, 0, 1, 2].map(d => {
     const it = s.items[s.n + d];
@@ -113,19 +130,21 @@ export function swipePick(el, get, onpick) {
     const d = s.y - e.clientY;
     if (!s.pop) {
       if (Math.abs(d) < 10) return;
-      Object.assign(s, get()); s.n = s.i;
+      Object.assign(s, get(), { k: 0, auto: 0, dir: 0 }); s.n = s.i;
+      s.room = Math.max(TIGHT + SLACK, innerHeight - EDGE - s.y);
+      s.down = Math.max(TIGHT, Math.min(STEP, (s.room - TIGHT - SLACK) / Math.max(1, s.i - 1)));
       const r = el.getBoundingClientRect();
       el.setPointerCapture(e.pointerId);
       s.pop = h('div.wheel', { 'aria-hidden': 'true', style: `left:${Math.max(8, r.left)}px;bottom:${innerHeight - r.top + 8}px` });
       document.body.append(s.pop); paint();
     }
-    const k = Math.abs(d) < START ? 0 : Math.sign(d) * (1 + Math.floor((Math.abs(d) - START) / STEP));
-    const n = Math.max(0, Math.min(s.items.length - 1, s.i + k));
-    if (n !== s.n) { s.n = n; paint(); navigator.vibrate?.(5); }
+    const k = steps(d), g = Math.sign(k - s.k);
+    if (g && steps(Math.max(d, -s.room) - g * SLACK) !== s.k) { s.k = k; set(); } // запас, щоб вибір не стрибав під пальцем
+    roll(e.clientY > innerHeight - EDGE ? -1 : e.clientY < EDGE ? 1 : 0);
   });
   const end = e => {
     if (!s || e.pointerId !== s.p) return;
-    const { pop, items, i, n } = s; s = null;
+    const { pop, items, i, n } = s; clearTimeout(s.timer); s = null;
     if (!pop) return;
     pop.remove(); eat = true;
     if (e.type === 'pointerup' && n !== i) onpick(items[n].id);
