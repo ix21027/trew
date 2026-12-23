@@ -87,7 +87,12 @@ b.ttl { line-height: 44px; }
 .wl .act .rb { background: var(--hover); }
 .wl .del { position: absolute; right: 0; top: 0; bottom: 0; width: 72px; display: grid; place-items: center; background: var(--dn); color: #fff; visibility: hidden; }
 .wl .sw .del, .wl .open .del { visibility: visible; }
-.badge { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; flex: none; }
+.badge { position: relative; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; flex: none; background: var(--hover); }
+.badge > * { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.badge i { display: grid; place-items: center; color: #fff; font-style: normal; font-weight: 700; font-size: 15px; }
+.badge .late { animation: late .2s .5s backwards; } @keyframes late { from { opacity: 0; } }
+.badge img { background: #fff; opacity: 0; } .badge .ok { opacity: 1; }
+.badge::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(128,128,128,.22); }
 .nm { min-width: 0; flex: 1; }
 .nm b, .nm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small { color: var(--muted); font-size: 12px; }

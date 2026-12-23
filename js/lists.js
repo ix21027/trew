@@ -3,6 +3,7 @@ import { load, save } from './store.js';
 import { tr } from './i18n.js';
 import { info, validId, subQuote, fetchQuote, loadSymbols, searchSymbols, EX } from './data.js';
 import { h, btn, icon, sheet, ask, confirmSheet, toast } from './ui.js';
+import { badge } from './logos.js';
 
 const DEF = [{ id: 'l1', name: tr('Мій список'), items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
 let lists, curId, root, open, editing = false, live = false;
@@ -75,15 +76,6 @@ function wire() {
 }
 
 // ------------------------------------------------------------------ екран
-
-const HUES = ['#f7931a', '#627eea', '#9945ff', '#089981', '#2962ff', '#e91e63', '#00897b', '#c2185b', '#5d4037', '#546e7a', '#7b1fa2', '#ef6c00'];
-export function badge(id) {
-  const { base } = info(id);
-  let n = 0;
-  for (const c of base) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  const known = { BTC: 0, ETH: 1, SOL: 2 }[base];
-  return h('span.badge', { style: `background:${HUES[known ?? n % HUES.length]}`, 'aria-hidden': 'true' }, base.replace(/^1000+/, '').slice(0, 1));
-}
 
 export function init(el, onOpen) {
   root = el; open = onOpen;
@@ -230,7 +222,7 @@ export function search(mode) {
       b.addEventListener('click', e => { e.stopPropagation(); flip(); });
       const go = () => { if (mode === 'add') flip(); else { s.shut(); open(id); } };
       return h('li', {}, h('div.rb', { role: 'button', tabindex: '0', onclick: go, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) go(); } },
-        badge(id), h('div.nm', {}, h('b', {}, i.ticker), h('small', {}, `${i.base}${i.quote ? ' / ' + i.quote : ''}`)),
+        badge(id, true), h('div.nm', {}, h('b', {}, i.ticker), h('small', {}, `${i.base}${i.quote ? ' / ' + i.quote : ''}`)),
         h('div.pr', {}, h('small', {}, i.exName), h('small', {}, EX[i.ex].kind)), b));
     }));
   };
