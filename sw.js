@@ -1,6 +1,6 @@
 // Оболонка працює без мережі; ціни бірж сюди ніколи не кешуються.
 // VERSION проставляє release.sh за вмістом файлів.
-const VERSION = '64e76054b6';
+const VERSION = '0661741c30';
 const SHELL = ['./', './app.css', './manifest.webmanifest', './vendor/klinecharts.min.js', './icons/candles.svg', './icons/candles-192.png',
   './js/app.js', './js/chart.js', './js/data.js', './js/draw.js', './js/i18n.js', './js/lists.js', './js/markets.js', './js/store.js', './js/tools.js', './js/ui.js'];
 const NAME = 'trew-' + VERSION;

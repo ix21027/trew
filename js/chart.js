@@ -318,7 +318,7 @@ function formatDate({ timestamp: ts, template, type }) {
   return cur.tf && cur.tf.ms < 86400e3 ? `${d}  ${when(ts, hm)}` : d;
 }
 
-const BAR = 7; // звична ширина свічки
+const BAR = 7, LIMIT = { min: 1, max: 60 }; // звична ширина свічки та її межі
 /** Подвійний дотик по шкалі часу повертає звичний масштаб і останню свічку, як у TradingView. Для шкали ціни це вміє бібліотека. */
 function timeAxisTaps(el) {
   let down = null, last = null;
@@ -336,7 +336,7 @@ function timeAxisTaps(el) {
 export function create(el, h) {
   hooks = h;
   K.registerLocale('uk', { time: '', open: '', high: '', low: '', close: '', volume: '', change: '', turnover: '', second: tr('с'), minute: tr('хв'), hour: tr('г'), day: tr('Д'), week: tr('Т'), month: tr('М'), year: tr('Р') });
-  chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: { min: 1, max: 60 }, yAxis: { gap: { top: 0.18, bottom: 0.2 } } } });
+  chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: LIMIT, yAxis: { gap: { top: 0.18, bottom: 0.2 } } } });
   chart.setBarSpace(BAR);
   timeAxisTaps(el);
   chart.setOffsetRightDistance(56);
@@ -362,6 +362,8 @@ export function create(el, h) {
     unsubscribeBar() { off?.(); off = null; push = null; },
   });
   freePan();
+  axisSpeed();
+  stickyCross();
   chart.createOverlay({ name: 'tags', id: '__tags', paneId: PANE, lock: true, zLevel: -1, points: [{ timestamp: Date.now(), value: 1 }] });
   chart.createOverlay({ name: 'markets', id: '__markets', paneId: PANE, lock: true, zLevel: -2, points: [{ timestamp: Date.now(), value: 1 }] });
   onReconnect(() => { if (Date.now() - loadedAt > 3000) catchUp(); });
@@ -378,6 +380,7 @@ function onBar(b) {
 /** Відкрити символ/таймфрейм. Старий графік стоїть, доки не прийдуть нові свічки. */
 export async function show(id, tfId) {
   const tk = ++token, tf = tfOf(tfId), same = cur.id === id;
+  if (!same || cur.tf !== tf) crossOff();
   clearTimeout(retry);
   hooks.loading(true, id, tf);
   let r;
@@ -453,6 +456,92 @@ function freePan() {
       y.setRange({ from, to, range: to - from, realFrom, realTo, realRange: realTo - realFrom, displayFrom, displayTo, displayRange: displayTo - displayFrom });
     }
     this._chart.getChartStore().scroll(dx);
+  };
+}
+
+/**
+ * Швидкість розтягування шкал — за формулами TradingView (lightweight-charts: PriceScale.scaleTo, TimeScale.scaleTo).
+ * Де бібліотека й без того швидша (верх шкали цін, лівий край дат), лишаємо її швидкість.
+ */
+function axisSpeed() {
+  const ev = chart._chartEvent, store = ev._chart.getChartStore(), { min, max } = LIMIT;
+  const startX = ev._processXAxisScrollStartEvent, startY = ev._processYAxisScaleStartEvent, moveY = ev._processYAxisScalingEvent, zoomY = ev._zoomYAxis;
+  const faster = (a, b) => (Math.abs(Math.log(a)) > Math.abs(Math.log(b)) ? a : b);
+  let x0 = 0, px0 = 1, bar0 = BAR, y0 = 0, k = null;
+  ev._processXAxisScrollStartEvent = function (w, e) { x0 = e.x; px0 = Math.max(1, e.pageX); bar0 = store.getBarSpace().bar; return startX.call(this, w, e); };
+  ev._processXAxisScrollingEvent = function (w, e) {
+    const W = w.getBounding().width, left = Math.max(1, W - e.x) / Math.max(1, W - x0);
+    const want = Math.max(min, Math.min(max, bar0 * faster(left, Math.exp(px0 / Math.max(1, e.pageX) - 1))));
+    store.zoom(10 * (want / store.getBarSpace().bar - 1), { x: W }, 'main'); // правий край стоїть на місці
+    return false;
+  };
+  ev._processYAxisScaleStartEvent = function (w, e) { y0 = e.y; return startY.call(this, w, e); };
+  ev._processYAxisScalingEvent = function (w, e) {
+    const H = w.getBounding().height, pad = (H - 1) * 0.2;
+    k = (H - y0 + pad) / (Math.max(0, H - e.y) + pad);
+    try { return moveY.call(this, w, { ...e, pageY: Math.max(1, e.pageY) }); } finally { k = null; }
+  };
+  ev._zoomYAxis = function (axis, s, range) { return zoomY.call(this, axis, k === null ? s : Math.max(0.03, Math.min(30, faster(s, k))), range); };
+}
+
+/**
+ * Перехрестя на дотик, як у TradingView: вмикає довгий дотик, після відпускання воно лишається,
+ * далі протягування будь-де на графіку веде його на ту саму відстань — тож палець його не закриває.
+ * Короткий дотик прибирає. Сама бібліотека гасить перехрестя, щойно торкнутись осторонь.
+ */
+let crossOff = () => {};
+function stickyCross() {
+  const ev = chart._chartEvent, store = ev._chart.getChartStore(), lib = {};
+  for (const k of ['touchStartEvent', 'touchMoveEvent', 'touchEndEvent', 'tapEvent', 'longTapEvent']) lib[k] = ev[k];
+  const panes = () => ev._chart.getDrawPanes().filter(p => p.getId() !== 'x_axis_pane').map(p => ({ id: p.getId(), b: p.getMainWidget().getBounding() }));
+  const onMain = t => ev._findWidgetByEvent(t).widget?.getName() === 'main';
+  let on = false, g = null, w0 = null, t0 = null, w0Cross = false; // g — жест: де перехрестя, де був палець, чи рухався; w0 — з чого жест почався
+  const put = () => {
+    const all = panes(), low = all.at(-1).b, w = all[0].b;
+    g.x = Math.max(w.left + 1, Math.min(w.left + w.width - 1, g.x));
+    g.y = Math.max(w.top + 1, Math.min(low.top + low.height - 1, g.y));
+    const p = all.find(({ b }) => g.y >= b.top && g.y <= b.top + b.height);
+    if (p) store.setCrosshair({ x: g.x - p.b.left, y: g.y - p.b.top, paneId: p.id });
+  };
+  crossOff = () => { if (on) { on = false; g = null; store.setCrosshair(); } };
+  ev.touchStartEvent = function (t) {
+    w0Cross = on; g = null; t0 = t; w0 = this._findWidgetByEvent(t).widget;
+    const c = store.getCrosshair(), p = on && panes().find(q => q.id === c.paneId);
+    if (!p) on = false;
+    if (!p || !onMain(t)) return lib.touchStartEvent.call(this, t);
+    this.stopFlingScroll(); this._touchZoomed = false; this._startScrollCoordinate = null;
+    g = { x: c.x + p.b.left, y: c.y + p.b.top, from: null, at: performance.now() };
+    return true;
+  };
+  ev.longTapEvent = function (t) {
+    if (g || !onMain(t)) return true;
+    on = true; g = { x: t.x, y: t.y, from: { x: t.x, y: t.y }, first: true };
+    put(); navigator.vibrate?.(8);
+    return true;
+  };
+  ev.touchMoveEvent = function (t) {
+    if (!g) {
+      // шкала чи графік тримаються пальця до кінця жесту, навіть коли він з них зісковзнув
+      if (!w0 || this._findWidgetByEvent(t).widget === w0) return lib.touchMoveEvent.call(this, t);
+      const e = this._makeWidgetEvent(t, w0), name = w0.getName();
+      if (name === 'xAxis') this._processXAxisScrollingEvent(w0, e);
+      else if (name === 'yAxis') this._processYAxisScalingEvent(w0, e);
+      else if (name === 'main' && !w0.dispatchEvent('pressedMouseMoveEvent', e)) this._processMainScrollingEvent(w0, e);
+      return true;
+    }
+    if (g.from) { g.x += t.x - g.from.x; g.y += t.y - g.from.y; put(); }
+    g.from = { x: t.x, y: t.y };
+    return true;
+  };
+  ev.touchEndEvent = function (t) {
+    if (g && !g.first) { if (!g.from && !this._touchZoomed && performance.now() - g.at < 400) crossOff(); return true; }
+    const out = !g && w0 && this._findWidgetByEvent(t).widget !== w0;
+    return lib.touchEndEvent.call(this, out ? { ...t, x: t0.x, y: t0.y } : t);
+  };
+  ev.tapEvent = function (t) {
+    if (g || w0Cross) return true;
+    this._touchCancelCrosshair = true; // короткий дотик лише вибирає фігуру
+    return lib.tapEvent.call(this, t);
   };
 }
 

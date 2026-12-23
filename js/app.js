@@ -133,8 +133,10 @@ function styleSheet(d) {
         const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Значення рівня') });
         c.checked = l.on; v.value = l.v;
         c.addEventListener('change', () => upd({ on: c.checked }));
-        v.addEventListener('change', () => { const n = parseFloat(v.value.replace(',', '.')); if (Number.isFinite(n) && Math.abs(n) < 100) upd({ v: n }); else v.value = d.s.lv[i].v; });
-        return h('label', {}, c, h('i', { style: `background:${l.c}` }), v);
+        v.addEventListener('change', () => { const n = parseFloat(v.value.replace(',', '.').replace(/[−–—]/, '-')); if (Number.isFinite(n) && Math.abs(n) < 100) upd({ v: n }); v.value = d.s.lv[i].v; });
+        // на цифровій клавіатурі айфона мінуса немає
+        const sign = h('button', { type: 'button', 'aria-label': tr('Змінити знак'), title: tr('Змінити знак'), onclick: e => { e.preventDefault(); v.dispatchEvent(new Event('change')); if (d.s.lv[i].v) upd({ v: -d.s.lv[i].v }); v.value = d.s.lv[i].v; } }, '±');
+        return h('label', {}, c, h('i', { style: `background:${l.c}` }), v, sign);
       })));
   }
   sheet(T.name, box);
