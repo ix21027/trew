@@ -75,7 +75,8 @@ b.ttl { line-height: 44px; }
 .wheel { position: fixed; z-index: 20; min-width: 92px; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, .35); pointer-events: none; }
 .wheel div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; height: 38px; line-height: 38px; padding: 0 12px; border-radius: 8px; opacity: .55; }
 .wheel b { font-weight: 500; } .wheel .on { background: var(--accent); color: #fff; opacity: 1; } .wheel .on b { font-weight: 700; } .wheel .on small { color: inherit; }
-@media (max-width: 420px) { #tools .ib { width: 40px; } #tools .sym, #tools .tf { padding: 0 8px; } }
+@media (max-width: 480px) { #tools .ib { width: 40px; } #tools .sym, #tools .tf { padding: 0 8px; } }
+@media (max-width: 420px) { #tools .ib { width: 36px; } #tools .sym, #tools .tf { padding: 0 6px; } }
 
 /* списки */
 .wl { list-style: none; margin: 0; padding: 0; }

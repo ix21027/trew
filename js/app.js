@@ -79,7 +79,8 @@ function magnetBtn() {
 const drawHooks = {
   change() { const c = D.can(); $('#b-undo').disabled = !c.undo; $('#b-redo').disabled = !c.redo; $('#b-draw').classList.toggle('off', c.hidden); },
   tool(t, n) {
-    $('#b-draw').classList.toggle('on', !!t);
+    $('#b-fib').classList.toggle('on', t === 'fib');
+    $('#b-draw').classList.toggle('on', !!t && t !== 'fib');
     const el = $('#hint');
     el.hidden = !t;
     if (t) el.replaceChildren(icon(t), h('span', {}, step(t, n)), magnetBtn(), btn('close', tr('Скасувати'), D.stop));
@@ -341,10 +342,11 @@ function boot() {
     h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => L.search('open') }, h('b', {}, info(view.id).ticker)),
     h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: tfSheet }, tfOf(view.tf).label),
     h('span.sp'),
-    btn('pencil', tr('Малювання'), () => (D.activeTool() ? D.stop() : drawSheet())), btn('fx', tr('Індикатори'), indSheet),
+    btn('fib', TOOLS.fib.name, () => (D.activeTool() === 'fib' ? D.stop() : D.start('fib'))),
+    btn('pencil', tr('Малювання'), () => (D.activeTool() && D.activeTool() !== 'fib' ? D.stop() : drawSheet())), btn('fx', tr('Індикатори'), indSheet),
     btn('undo', tr('Скасувати дію'), D.undo), btn('redo', tr('Повернути дію'), D.redo), btn('dots', tr('Ще'), moreSheet));
-  const [, , , draw, , un, re] = $('#tools').children;
-  draw.id = 'b-draw'; un.id = 'b-undo'; re.id = 'b-redo';
+  const [, , , fib, draw, , un, re] = $('#tools').children;
+  fib.id = 'b-fib'; draw.id = 'b-draw'; un.id = 'b-undo'; re.id = 'b-redo';
   swipePick($('#b-sym'), () => {
     const id = C.cur.id ?? view.id, ids = L.current().items, all = ids.includes(id) ? ids : [id, ...ids];
     return { items: all.map(x => { const s = info(x); return { id: x, label: s.ticker, sub: s.exName }; }), i: all.indexOf(id) };
