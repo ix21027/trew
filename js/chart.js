@@ -302,8 +302,8 @@ function legend({ prev, current: k }) {
 
 let chart, hooks;
 export const cur = { id: null, tf: null };
-/** Кольори росту й падіння для профілю обсягу, помітні на тлі палітри. */
-export const ends = () => ({ up: ink('#26a69a'), dn: ink('#ef5350') });
+/** Тло й кольори росту та падіння для профілю обсягу, помітні на цьому тлі. */
+export const ends = () => ({ up: ink('#26a69a'), dn: ink('#ef5350'), bg: theme.bg });
 /** Колір тексту, що читається на плашці кольору hex. */
 export const onColor = hex => (lum(parseInt(hex.slice(1), 16)) > 0.3 ? '#000000' : '#ffffff');
 let token = 0, quiet = false, ready = null, push = null, off = null, loadedAt = 0, retry = null;

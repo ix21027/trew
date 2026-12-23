@@ -129,10 +129,12 @@ function vprofile(c, m, e) {
     if (u > 0) out.push(box2(x0, y0, x0 + u, y1 - gap, rgba(e.up, k), true));
     if (d > 0) out.push(box2(x0 + u, y0, x0 + u + d, y1 - gap, rgba(e.dn, k), true));
   }
-  const col = e.ink(s.c), y = e.y(p.price), xe = s.ext ? Math.max(e.w, x1) : x1, poc = [{ x: x0, y }, { x: xe, y }];
+  const col = e.ink(s.c), y = e.y(p.price), xe = s.ext ? Math.max(e.w, x1) : x1, poc = [{ x: x0, y }, { x: xe, y }], dev = s.dpoc ? e.steps(p.dev, x0, x1) : [];
   if (s.va) for (const [v, t, up] of [[p.vah, 'VAH', 1], [p.val, 'VAL', 0]]) { const yy = e.y(v); out.push(line([{ x: x0, y: yy }, { x: xe, y: yy }], { c: col, w: 1, d: 1 }), label(Math.min(xe, e.w) - 4, yy + (up ? -3 : 3), `${t} ${e.fmt(v)}`, col, 'right', up ? 'bottom' : 'top')); }
+  // облямівка кольору тла відділяє лінію від стовпців; підпис POC лягає зверху
+  if (dev.length) { const w = Math.max(1, s.w - 0.5); out.push(line(dev, { c: rgba(e.bg, 0.75), w: w + 2, d: 0 }), line(dev, { c: col, w, d: 0 })); }
   out.push(line(poc, s, { color: col }), s.ext ? tag(e, e.w - 2, y, `POC ${e.fmt(p.price)}`, col, 'right') : tag(e, x1 + 3, y, `POC ${e.fmt(p.price)}`, col, 'left'));
-  return [...out, hit([poc, [{ x: x0, y: top }, { x: x0, y: low }], [{ x: x1, y: top }, { x: x1, y: low }]])];
+  return [...out, hit([poc, ...dev.slice(1).map((q, i) => [dev[i], q]), [{ x: x0, y: top }, { x: x0, y: low }], [{ x: x1, y: top }, { x: x1, y: low }]])];
 }
 
 /** Середня ціна, зважена за обсягом, від вибраної свічки. */
@@ -264,7 +266,7 @@ export const TOOLS = {
   fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l })), ...FIB_DEF }) },
   fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l, on: l.on && l.v >= 0 })), ...FIB_DEF }) },
   gann: { n: 2, name: tr('Коробка Ганна'), g: tr('Фібоначчі й Ганн'), fill: true, fig: gann, thin: true, extra: CORNERS, lv: { lv: tr('Рівні ціни'), tl: tr('Рівні часу') }, opts: [['angles', tr('Кути')], ['rev', tr('Розвернути рівні')]], def: () => ({ lv: GANN.map(l => ({ ...l })), tl: GANN.map(l => ({ ...l })), angles: false, rev: false }) },
-  vp: { n: 2, name: tr('Обсяг за ціною (POC)'), g: tr('Обсяг і вимір'), range: true, fig: vprofile, color: '#f23645', opts: [['ext', tr('Продовжити POC праворуч')], ['va', tr('Межі зони вартості')]], rows: [24, 50, 100], def: () => ({ rows: 24, ext: false, va: false }) },
+  vp: { n: 2, name: tr('Обсяг за ціною (POC)'), g: tr('Обсяг і вимір'), range: true, fig: vprofile, color: '#f23645', opts: [['dpoc', 'Developing POC'], ['ext', tr('Продовжити POC праворуч')], ['va', tr('Межі зони вартості')]], rows: [24, 50, 100], def: () => ({ rows: 24, dpoc: true, ext: false, va: false }) },
   vwap: { n: 1, name: tr('VWAP від точки'), g: tr('Обсяг і вимір'), onBar: true, fig: avwap },
   long: { n: 1, name: tr('Довга позиція'), g: tr('Обсяг і вимір'), fixed: true, thin: true, fig: position, ...side(1) },
   short: { n: 1, name: tr('Коротка позиція'), g: tr('Обсяг і вимір'), fixed: true, thin: true, fig: position, ...side(-1) },

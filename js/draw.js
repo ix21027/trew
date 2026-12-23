@@ -13,7 +13,7 @@ let magnet = load('magnet', 'weak'); // off | weak | strong
 const items = new Map();
 let undoS = [], redoS = [], lastJson = '[]', clicked = false;
 
-const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v), ink, on: onColor, ...ends(), range: rangeOf, vwap: vwapOf, span: spanOf });
+const env = b => ({ w: b.width, h: b.height, y: v => px({ v }).y, fmt: v => fmtPrice(v), ink, on: onColor, ...ends(), range: rangeOf, steps: stepsOf, vwap: vwapOf, span: spanOf });
 export const fmtPrice = v => {
   const p = chart.getSymbol()?.pricePrecision ?? 2;
   return v.toFixed(p).replace(/^(-?\d+)/, m => m.replace(/\B(?=(\d{3})+$)/g, ','));
@@ -102,6 +102,15 @@ function rangeOf(d) {
   const [a, b] = d.pts.map(p => p.t).sort((x, y) => x - y), to = barEnd(b, tfOf(d.s.tf ?? cur.tf.id)), half = chart.getBarSpace().bar / 2;
   const x0 = px({ t: a }).x - half, x1 = px({ t: to }).x - half;
   return { x0, x1: Math.max(x1, x0 + 2), bars: small(d, a, to) ?? between(a, to) };
+}
+/** Сходинки з [час, ціна]: нова ціна діє від свічки графіка, у якій з’явилась. */
+function stepsOf(dev, x0, x1) {
+  const half = chart.getBarSpace().bar / 2, out = [];
+  for (const [t, v] of dev) {
+    const x = out.length ? Math.max(x0, Math.min(x1, px({ t }).x - half)) : x0, y = px({ v }).y, last = out.at(-1);
+    if (last?.x === x) last.y = y; else out.push({ x, y });
+  }
+  return out.flatMap((p, i) => [...(i ? [{ x: p.x, y: out[i - 1].y }] : []), p, ...(i === out.length - 1 ? [{ x: x1, y: p.y }] : [])]);
 }
 function vwapOf(d) {
   const list = chart.getDataList(), from = d.pts[0].t;
