@@ -2,7 +2,7 @@
 import { load, save, dump, parse, merge, contents, profiles, addProfile, renameProfile, removeProfile, useProfile, setFullHandler } from './store.js';
 import { tr, lang, locale } from './i18n.js';
 import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
-import { TOOLS, DASH, rgba } from './tools.js';
+import { TOOLS, DASH, rgba, useSets } from './tools.js';
 import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet } from './ui.js';
 import * as C from './chart.js';
 import { MARKETS, nextOpen, offset } from './markets.js';
@@ -141,8 +141,24 @@ const PLACE_V = { // напис на вертикалі йде знизу вго
   ly: [PLACE.ly[0], [['top', tr('Ліворуч')], ['mid', tr('На лінії')], ['bot', tr('Праворуч')]]],
 };
 
+/** Набори рівнів: можна вмикати кілька разом, останній увімкнений не гасне. after — перемалювати редактор рівнів. */
+function setPick(d, after) {
+  const box = h('div.grid.own.sets', { role: 'group', 'aria-label': tr('Набори рівнів') });
+  const use = patch => {
+    document.activeElement?.blur(); // недописане значення рівня спершу зберігається на своєму місці
+    D.restyle(useSets(d.s, patch)); paint(); after();
+  };
+  const paint = () => box.replaceChildren(...Object.entries(TOOLS[d.tool].sets).map(([k, [name]]) => {
+    const on = d.s.sets.includes(k), rest = d.s.sets.filter(x => x !== k);
+    return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => { if (!on || rest.length) use({ sets: on ? rest : [...rest, k] }); } }, name);
+  }));
+  paint();
+  return [h('h3', {}, tr('Набори рівнів')), box, toggle(tr('Розширення до −1'), d.s.neg, neg => use({ neg }))];
+}
+
 function styleSheet(d) {
-  const T = TOOLS[d.tool], box = h('div.form');
+  const T = TOOLS[d.tool], box = h('div.form'), edit = h('div');
+  if (T.sets) box.append(...setPick(d, () => paintLv()));
   const swatches = h('div.sw', { role: 'group', 'aria-label': tr('Колір') });
   const paintSw = () => swatches.replaceChildren(...COLORS.map(c => h('button' + (c === d.s.c ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { D.restyle({ c }); paintSw(); } })));
   if (d.tool === 'text') {
@@ -166,7 +182,8 @@ function styleSheet(d) {
   if (T.rows) box.append(h('div.fl', {}, h('span', {}, tr('Рядків')), segmented(T.rows.map(n => [n, String(n)]), d.s.rows, rows => D.restyle({ rows }), tr('Рядків'))));
   for (const [k, name] of T.opts ?? []) box.append(toggle(name, !!d.s[k], v => D.restyle({ [k]: v })));
   const sets = Object.entries(T.lv ?? {});
-  for (const [k, name] of sets) box.append(...(sets.length > 1 ? [h('h3', {}, name)] : []), levels(d, k));
+  const paintLv = () => edit.replaceChildren(...sets.flatMap(([k, name]) => [...(sets.length > 1 ? [h('h3', {}, name)] : []), levels(d, k)]));
+  paintLv(); box.append(edit);
   sheet(T.name, box);
 }
 

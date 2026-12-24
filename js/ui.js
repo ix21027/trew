@@ -32,6 +32,7 @@ const I = {
   vline: '<path d="M14 4v20"/><circle cx="14" cy="14" r="1.8" fill="var(--bg)"/>',
   channel: '<path d="M5 17 18 4M10 24 23 11"/><path d="M7.5 20.5 20.5 7.5" stroke-dasharray="2 2"/>',
   fib: '<path d="M4 6h20M4 12h20M4 17h20M4 22h20"/><path d="M8 22 20 6" stroke-dasharray="2 2"/>',
+  fib2: '<path d="M4 4.500h20M4 9h20M4 19h20M4 23.500h20"/><path d="M4 14h20" stroke-width="2.6"/>',
   fibext: '<path d="M12 5h12M12 10h12M12 15h12"/><path d="m4 22 6-9 4 8" stroke-dasharray="2 2"/>',
   fork: '<path d="M4 22 24 10M12 7l9 14M12 7l11-3.500M21 21l4-2"/>',
   gann: '<path d="M5 6h18v16H5zM5 14h18M14 6v16M5 22 23 6"/>',
