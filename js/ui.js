@@ -115,13 +115,18 @@ export function sheet(title, body, { full = false, onClose, tools, at, size } = 
   d.addEventListener('click', e => {
     if (!armed || e.target !== d) return;
     close();
-    // клац по іншій кнопці панелі одразу робить її справу: меню не треба спершу закривати окремо
-    const b = hung && document.elementFromPoint(e.clientX, e.clientY)?.closest('#tools button, #rail button');
+    // кнопка панелі одразу робить свою справу, а та, що відкрила це меню, лише закриває його
+    const b = at && document.elementFromPoint(e.clientX, e.clientY)?.closest('#tools button, #rail button');
     if (b && b !== at) b.click();
   });
-  d.addEventListener('close', () => { document.body.append(...d.querySelectorAll('.toast')); d.remove(); onClose?.(); });
+  d.addEventListener('close', () => {
+    document.body.append(...d.querySelectorAll('.toast')); d.remove();
+    if (d.at && ![...document.querySelectorAll('dialog[open]')].some(x => x.at === d.at)) d.at.removeAttribute('aria-expanded'); // з «⋯» могли вже перейти в меню від тієї самої кнопки
+    onClose?.();
+  });
+  if (at instanceof Element) { d.at = at; at.setAttribute('aria-expanded', 'true'); }
   // тягнути можна за весь заголовок, також за кнопки: дотик стає змахом після 12 px
-  let y0 = null, x0 = 0, drag = false, move = null;
+  let y0 = null, x0 = 0, drag = false, move = null, room = 0;
   head.addEventListener('pointerdown', e => { y0 = e.clientY; x0 = e.clientX; drag = false; });
   head.addEventListener('pointermove', e => {
     if (e.pointerType === 'mouse' && !e.buttons) y0 = null; // кнопку миші відпустили поза заголовком
@@ -133,12 +138,15 @@ export function sheet(title, body, { full = false, onClose, tools, at, size } = 
       move(e.clientX - x0, dy); x0 = e.clientX; y0 = e.clientY;
       return;
     }
-    if (!drag && dy >= 12) { drag = true; head.setPointerCapture(e.pointerId); }
-    if (drag) d.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    if (!drag && dy >= 12) {
+      drag = true; head.setPointerCapture(e.pointerId);
+      room = full ? Infinity : Math.max(0, document.querySelector('#tools').getBoundingClientRect().top - d.getBoundingClientRect().bottom);
+    }
+    if (drag) { d.style.transform = `translateY(${Math.max(0, dy)}px)`; d.style.clipPath = `inset(0 0 ${Math.max(0, dy - room)}px)`; } // на панель шторка не заходить
   });
   const up = e => {
     if (y0 === null) return;
-    const dy = e.clientY - y0; y0 = null; d.style.transform = '';
+    const dy = e.clientY - y0; y0 = null; d.style.transform = d.style.clipPath = '';
     if (drag && dy > 70 && !desk()) close();
   };
   head.addEventListener('pointerup', up);
@@ -213,7 +221,7 @@ export function swipePick(el, get, onpick) {
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
-  el.addEventListener('click', e => { if (eat) { eat = false; e.stopImmediatePropagation(); } }, true);
+  el.addEventListener('click', e => { if (eat && e.isTrusted) e.stopImmediatePropagation(); eat = false; }, true); // програмний клік приходить від шторки, яку закрив дотик до цієї кнопки
 }
 
 /** Рядок тексту від людини; null — скасовано. */

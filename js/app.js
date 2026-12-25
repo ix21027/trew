@@ -30,8 +30,8 @@ const saveView = () => save('view', view);
 let listBox = null;
 const live = () => L.setLive(!document.hidden && (wide.matches && !$('#lists').hidden || !!listBox));
 /** На телефоні список — шторка над графіком, на широкому екрані він стоїть поруч завжди. */
-function listSheet() {
-  listBox = sheet(L.ttl, L.body, { tools: L.acts, onClose: () => { listBox = null; L.finish(); live(); } });
+function listSheet(at) {
+  listBox = sheet(L.ttl, L.body, { tools: L.acts, at, onClose: () => { listBox = null; L.finish(); live(); } });
   L.reveal(); live();
 }
 function placeList() {
@@ -268,7 +268,7 @@ function tfSheet(typed = '') {
     if (t && edit) { n.value = ''; fav(t, true); } else if (t) pick(t); else toast(tr('Від 1 до {0} {1}', UNITS[unit].max, UNITS[unit].name));
   });
   paint();
-  const s = sheet(tr('Таймфрейм'), [box, h('h3', {}, tr('Свій інтервал')), form], { tools: star, at: bar.tfm });
+  const s = sheet(tr('Таймфрейм'), [box, h('h3', {}, tr('Свій інтервал')), form], { tools: star, at: desk() ? bar.tfm : bar.tf });
   if (typed) { n.value = typed; n.focus(); }
 }
 
@@ -562,12 +562,12 @@ function boot() {
   C.setIndicators(ind);
 
   bar = {
-    dots: btn('dots', tr('Ще'), () => moreSheet()), list: btn('list', tr('Списки'), () => (desk() ? showList(!view.panel) : listSheet())), undo: btn('undo', tr('Скасувати дію'), D.undo), redo: btn('redo', tr('Повернути дію'), D.redo), sp: h('span.sp'),
+    dots: btn('dots', tr('Ще'), () => moreSheet()), list: btn('list', tr('Списки'), () => (desk() ? showList(!view.panel) : listSheet(bar.list))), undo: btn('undo', tr('Скасувати дію'), D.undo), redo: btn('redo', tr('Повернути дію'), D.redo), sp: h('span.sp'),
     quick: btn(view.quick, '', () => (D.activeTool() === view.quick ? D.stop() : D.start(view.quick))),
     draw: btn('pencil', tr('Малювання'), () => (D.activeTool() && !ready(D.activeTool()) ? D.stop() : drawSheet())), fx: btn('fx', tr('Індикатори'), indSheet),
     tf: h('button.tf', { id: 'b-tf', type: 'button', 'aria-label': tr('Таймфрейм'), onclick: () => tfSheet() }, tfOf(view.tf).label), tfm: btn('down', tr('Усі таймфрейми'), () => tfSheet(), '.tfm'),
     tfs: h('div.tfs', { role: 'group', 'aria-label': tr('Обрані таймфрейми') }),
-    sym: h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => (wide.matches ? L.search('open') : listSheet()) }), name: h('b', {}, info(view.id).ticker),
+    sym: h('button.sym', { id: 'b-sym', type: 'button', 'aria-label': tr('Символ'), onclick: () => (wide.matches ? L.search('open') : listSheet(bar.sym)) }), name: h('b', {}, info(view.id).ticker),
   };
   for (const k of ['undo', 'redo', 'quick', 'draw', 'list']) bar[k].id = 'b-' + k;
   frame(); setQuick(view.quick); layBar();
@@ -605,6 +605,15 @@ function boot() {
     if ('standalone' in navigator && vp.content !== c) vp.content = c;
   };
   keyboard(); addEventListener('focusin', () => typing() && keyboard());
+  // клавіатура лягає поверх сторінки (iPhone до iOS 27.3), і сторінку під нею можна посунути — пошук займає лише ту частину екрана, яку видно;
+  // або вкорочує сторінку (новіші iPhone, Android) — тоді поле, в якому пишуть, могло лишитись за нижнім краєм меню
+  const fit = e => {
+    const v = visualViewport, d = $('.sheet.full'), on = v && typing() && v.scale < 1.01, y = on ? Math.max(0, v.offsetTop) : 0, over = on ? Math.max(0, document.documentElement.clientHeight - y - v.height) : 0;
+    d?.style.setProperty('--kt', `${y}px`); d?.style.setProperty('--kb', `${over}px`);
+    if (on && !d && e.type === 'resize' && over < 1) document.activeElement.scrollIntoView({ block: 'nearest' });
+  };
+  addEventListener('focusin', fit); addEventListener('focusout', e => setTimeout(fit, 0, e));
+  for (const ev of ['resize', 'scroll']) visualViewport?.addEventListener(ev, fit);
   const settle = () => {
     if (typing()) return;
     const el = document.documentElement;

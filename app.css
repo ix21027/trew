@@ -1,7 +1,7 @@
 :root {
   --bg: #0f0f0f; --panel: #1a1a1a; --hover: #2a2a2a; --line: #2e2e2e; --text: #dbdbdb; --muted: #8c8c8c;
   --accent: #2962ff; --on-a: #fff; --up: #089981; --dn: #f23645; --on: rgba(41, 98, 255, .16); --on-t: #6f9bff;
-  --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px);
+  --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); --dock: calc(48px + var(--sb));
 }
 [data-theme=light] {
   --bg: #fff; --panel: #ffffff; --hover: #f2f2f2; --line: #ebebeb; --text: #0f0f0f; --muted: #6a6d78; --on: rgba(41, 98, 255, .1); --on-t: #2962ff;
@@ -91,7 +91,7 @@ b.ttl { line-height: 44px; }
 #tools .tfs { position: relative; display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 #tools .tfs .tf { flex: none; min-width: 34px; padding: 0 7px; font-size: 14px; font-weight: 500; color: var(--muted); }
 #tools .tfs #b-tf { background: var(--on); color: var(--on-t); font-weight: 600; }
-#tools .ib.on { background: var(--on); }
+#tools .ib.on { background: var(--on); } :root:not(.desk) #tools [aria-expanded=true] { background: var(--on); color: var(--on-t); }
 #b-draw.off { opacity: .45; }
 .swipe { touch-action: none; }
 .wheel { position: fixed; z-index: 20; width: max-content; min-width: 92px; white-space: nowrap; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, .35); pointer-events: none; }
@@ -130,18 +130,21 @@ small { color: var(--muted); font-size: 12px; }
 .main.red { background: var(--dn); color: #fff; }
 .note { padding: 28px 16px; color: var(--muted); justify-content: center; text-align: center; }
 
-/* шторки */
-.sheet { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: min(78dvh, 720px); padding: 0; border: 0; border-radius: 14px 14px 0 0; --row: var(--panel); background: var(--row); color: var(--text); flex-direction: column; overflow: hidden; outline: none; }
+/* шторки стоять над нижньою панеллю: її видно, і повторний дотик до кнопки закриває меню */
+.sheet { position: fixed; inset: auto 0 var(--dock); margin: 0 auto; width: 100%; max-width: 560px; max-height: min(78dvh, 720px, 100dvh - var(--dock) - var(--st)); padding: 0; border: 0; border-radius: 14px 14px 0 0; --row: var(--panel); background: var(--row); color: var(--text); flex-direction: column; overflow: hidden; outline: none; }
 .sheet[open] { display: flex; animation: rise .2s ease-out; }
-.sheet.full { height: 100dvh; max-height: calc(100dvh - var(--st)); border-radius: 0; --row: var(--bg); }
-.sheet::backdrop { background: rgba(0, 0, 0, .5); }
-@keyframes rise { from { transform: translateY(40%); opacity: .4; } }
+/* пошук на весь екран; --kt і --kb — скільки згори й знизу забрала клавіатура */
+.sheet.full { inset: calc(var(--st) + var(--kt, 0px)) 0 var(--kb, 0px); height: auto; max-height: none; border-radius: 0; --row: var(--bg); }
+.sheet::backdrop { background: linear-gradient(to top, transparent calc(48px + env(safe-area-inset-bottom, 0px)), rgba(0, 0, 0, .5) 0); } .sheet.full::backdrop { background: rgba(0, 0, 0, .5); }
+/* шторка відкривається на своєму місці: за рухомим полем iPhone прокручує сторінку туди, де поля вже нема */
+@keyframes rise { from { clip-path: inset(40% 0 0); opacity: .4; } to { clip-path: inset(0); } }
+.sheet.full[open] { animation-name: show; } @keyframes show { from { opacity: .4; } }
 .sheet header { position: relative; display: flex; align-items: center; min-height: 54px; padding: 6px 4px 0 16px; font-size: 17px; flex: none; touch-action: none; }
 .sheet header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grip { position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--muted); opacity: .5; }
 .full .grip { display: none; }
-.sb { overflow-y: auto; overscroll-behavior: contain; padding: 0 0 calc(16px + var(--sb)); }
-.full .sb { flex: 1; }
+.sb { overflow-y: auto; overscroll-behavior: contain; padding: 0 0 16px; }
+.full .sb { flex: 1; padding-bottom: calc(16px + var(--sb)); }
 h3 { margin: 14px 16px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 4px 16px; text-align: left; }
 .row.red { color: var(--dn); } .row.add { color: var(--on-t); }
@@ -205,11 +208,22 @@ h3 { margin: 14px 16px 8px; font-size: 12px; font-weight: 600; color: var(--mute
 @media (min-width: 900px) {
   #lists { display: flex; flex: 0 0 340px; border-left: 1px solid var(--line); }
   #b-list { display: none; }
-  .sheet { inset: 0; margin: auto; border-radius: 12px; height: fit-content; }
-  .sheet.full { height: min(80dvh, 720px); border-radius: 12px; }
+  .sheet { inset: 0 0 var(--dock); margin: auto; border-radius: 12px; height: fit-content; }
+  .sheet.full { inset: var(--kt, 0px) 0 var(--kb, 0px); height: min(80dvh, 720px, 100dvh - var(--kt, 0px) - var(--kb, 0px)); border-radius: 12px; }
+  /* панель закінчується там, де починається список: його затемнено до самого низу */
+  .sheet::backdrop { background: linear-gradient(rgba(0, 0, 0, .5), rgba(0, 0, 0, .5)) right / calc(340px + env(safe-area-inset-right, 0px)) 100% no-repeat, linear-gradient(to top, transparent calc(48px + env(safe-area-inset-bottom, 0px)), rgba(0, 0, 0, .5) 0) left / calc(100% - 340px - env(safe-area-inset-right, 0px)) 100% no-repeat; }
   .grip { display: none; }
+}
+/* лише там, де є миша: на дотиковому екрані кнопка після дотику лишалась би сірою */
+@media (min-width: 900px) and (hover: hover) {
   button:hover:not(:disabled):not(.on):not(.main):not(.del) { background-color: var(--hover); }
   .wl .rb:hover { background: var(--hover); }
+}
+
+/* телефон боком: над клавіатурою лишається вузька смуга, тож назва пошуку поступається місцем знайденому */
+@media (max-height: 480px) and (min-width: 560px) {
+  :root:not(.desk) .full header { position: absolute; top: 0; right: 0; z-index: 3; min-height: 0; padding: 4px 4px 0 0; } :root:not(.desk) .full header b { display: none; }
+  :root:not(.desk) .full .sbox { padding-right: 60px; }
 }
 
 /* десктоп: панель угорі, вибране смугою ліворуч, список праворуч, меню біля своїх кнопок */
@@ -231,7 +245,7 @@ h3 { margin: 14px 16px 8px; font-size: 12px; font-weight: 600; color: var(--mute
 .tip .ib { width: 32px; height: 32px; margin-right: -10px; } .tip .ib .i { width: 21px; height: 21px; }
 kbd { font: inherit; font-size: 12px; color: var(--muted); padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; }
 .desk .pop { inset: auto; left: var(--x); top: var(--y); margin: 0; width: 400px; max-width: calc(100vw - 16px); max-height: var(--h); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
-.desk .pop::backdrop { background: none; } .desk .pop[open] { animation: pop .12s ease-out; } @keyframes pop { from { opacity: 0; } }
+.desk { --dock: 0px; } .desk .sheet::backdrop { background: rgba(0, 0, 0, .5); } .desk .pop::backdrop { background: none; } .desk .pop[open] { animation: pop .12s ease-out; } @keyframes pop { from { opacity: 0; } }
 .desk .pick { width: 628px; } .desk .inds { width: 512px; } .desk .inds .par { flex: none; width: 140px; padding: 0 10px; } .desk .five + h3 { margin-top: 12px; }
 .desk .sheet { font-size: 14px; } .desk .sheet header { min-height: 46px; padding-top: 2px; font-size: 15px; } .desk .pop header { cursor: grab; }
 .desk .sheet header .ib { width: 38px; height: 38px; } .desk .sheet header .ib .i, .desk .top .ib .i, .desk .sheet .row .ib .i { width: 24px; height: 24px; }

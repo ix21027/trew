@@ -262,5 +262,5 @@ export function search(mode, typed = '') {
   inp.value = typed;
   paintChips(); paint();
   loadSymbols(l => { list = l; paint(); }).then(l => { list = l; busy = false; paint(); });
-  inp.focus();
+  inp.focus({ preventScroll: true }); // поле вже вгорі екрана: без цього iPhone підіймає сторінку, і поля не видно
 }
