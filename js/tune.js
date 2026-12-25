@@ -3,6 +3,7 @@ import { tr, locale } from './i18n.js';
 import { tfOf, allTfs } from './data.js';
 import { h, btn, segmented, stepper, toggle, floating, COLORS } from './ui.js';
 import { tuned, turn, gridsOf, levelsOf, shownLevels, slot, repaint, hide, TYPES, GAPS, BACK, MEET_TFS } from './auto.js';
+import { COARSE } from './tools.js';
 import * as C from './chart.js';
 import { label } from './wave.js';
 
@@ -129,7 +130,7 @@ export function openTune(tab, { ind, apply, place, onplace }) {
   /** Список того, що на графіку: око ховає одне, дотик по рядку лишає саме його, а ще один — повертає всі. */
   const eyes = part => (box, items) => {
     const all = items.map(x => x.key), pick = (key, only) => { set(part, { off: hide(opt()[part].off, all, key, only) }); refresh(); }, seen = items.filter(x => !x.off).length;
-    box.replaceChildren(...(items.length ? [h('h3', {}, items.length < 2 ? tr('Зараз') : seen === 1 ? tr('Торкнись ще раз, щоб показати всі') : tr('Торкнись рядка, щоб лишити саме його'))] : []), ...items.map(x => h('div' + (x.off ? '.off' : ''), {},
+    box.replaceChildren(...(items.length ? [h('h3', {}, items.length < 2 ? tr('Зараз') : seen === 1 ? COARSE ? tr('Торкнись ще раз, щоб показати всі') : tr('Клацни ще раз, щоб показати всі') : COARSE ? tr('Торкнись рядка, щоб лишити саме його') : tr('Клацни рядок, щоб лишити саме його'))] : []), ...items.map(x => h('div' + (x.off ? '.off' : ''), {},
       h('button', { type: 'button', 'aria-pressed': String(!x.off), onclick: () => pick(x.key, true) }, h('i', { style: `background:${x.c}` }), h('b', {}, x.text), h('small', {}, x.note)),
       btn(x.off ? 'eyeoff' : 'eye', x.off ? tr('Показати') : tr('Сховати'), () => pick(x.key)))));
   };

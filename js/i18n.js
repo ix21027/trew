@@ -25,6 +25,7 @@ const EN = {
   'Повторити': 'Retry', 'Відкрити на {0}': 'Open on {0}',
   // малювання
   'Малювання': 'Drawing', 'Малюй пальцем по графіку': 'Draw on the chart with your finger', 'Веди й торкнись': 'Drag, then tap', 'Точка {0} з {1}: веди й торкнись': 'Point {0} of {1}: drag, then tap',
+  'Малюй, тримаючи кнопку миші': 'Hold the mouse button and draw', 'Клацни на графіку': 'Click on the chart', 'Точка {0} з {1}: клацни на графіку': 'Point {0} of {1}: click on the chart',
   'Магніт вимкнено': 'Magnet off', 'Магніт: слабкий': 'Magnet: weak', 'Магніт: сильний': 'Magnet: strong', 'Скасувати': 'Cancel',
   'Виділена фігура': 'Selected drawing', 'Колір': 'Color', 'Акцентний колір': 'Accent color', 'Свій колір': 'Custom color', 'Товщина': 'Width', 'Розмір': 'Size', 'Вигляд лінії': 'Line style', 'Лінія': 'Line', 'Суцільна': 'Solid', 'Штрих': 'Dashed', 'Крапки': 'Dotted',
   '{0}: налаштування': '{0}: settings', 'Копія': 'Copy', 'Закріпити': 'Lock', 'Відкріпити': 'Unlock', 'Видалити': 'Delete', 'Заливка': 'Fill',
@@ -39,6 +40,8 @@ const EN = {
   '{0}: у вибране': '{0}: favorite', 'Познач інструменти зірочкою в меню малювання': 'Star tools in the drawing menu to pick them here',
   'Ціль': 'Target', 'Стоп': 'Stop', 'Вхід': 'Entry', '{0} св.': '{0} bars', 'Обс.': 'Vol',
   // графік
+  'Вибране': 'Favorites', 'Вибрані інструменти': 'Favorite tools', 'Улюблені індикатори': 'Favorite indicators', 'Усі таймфрейми': 'All intervals', 'Сховати список': 'Hide the list', 'Показати список': 'Show the list',
+  'Гарячі клавіші': 'Keyboard shortcuts', 'Сусідній символ списку': 'Next symbol in the list', 'Видалити фігуру': 'Delete the drawing',
   'Символ': 'Symbol', 'Скасувати дію': 'Undo', 'Повернути дію': 'Redo', 'Ще': 'More', 'Автоматична шкала': 'Auto scale', 'А': 'A', 'Додати у список': 'Add to watchlist',
   'Вигляд': 'Style', 'Свічки': 'Candles', 'Порожні': 'Hollow', 'Бари': 'Bars', 'Логарифмічна шкала': 'Logarithmic scale', 'Інвертувати графік': 'Invert scale', 'High і Low на шкалі': 'High and Low on the scale', 'MA на шкалі': 'MA on the scale',
   'Індикатори': 'Indicators', 'Параметри через кому': 'Values separated by commas', '{0}: параметри': '{0}: values', 'До {0} цілих чисел через кому': 'Up to {0} whole numbers separated by commas', 'Потрібно чисел: {0}': 'Numbers needed: {0}',
@@ -52,6 +55,7 @@ const EN = {
   'Можливе продовження': 'Possible continuation', 'до {0}': 'to {0}', 'поки нічим міряти наступні хвилі': 'nothing to measure the next waves by yet', 'Хвилі Елліотта': 'Elliott Waves', 'імпульс 1–5 і корекція A-B-C': '1–5 impulse and A-B-C correction', 'Хвилі': 'Waves', 'немає рахунку': 'no count', 'Лінії між хвилями': 'Lines between waves', 'Ціль і злам рахунку': 'Target and invalidation', 'Ступінь {0}': 'Degree {0}', 'ціль': 'target', 'злам': 'invalid', 'завершено': 'complete',
   'Зони дисбалансу': 'Imbalance zones', 'звідки почався різкий рух': 'where a sharp move started', 'Зони': 'Zones', 'Фіб': 'Fib', 'немає зон': 'no zones', 'Уже торкані': 'Already tested', 'Покупець': 'Buyer', 'Продавець': 'Seller', 'не торкана': 'untested', 'перший дотик': 'first test', 'торкана': 'tested',
   'Торкнись рядка, щоб лишити саме його': 'Tap a row to see it alone', 'Торкнись ще раз, щоб показати всі': 'Tap it again to show all',
+  'Клацни рядок, щоб лишити саме його': 'Click a row to see it alone', 'Клацни ще раз, щоб показати всі': 'Click it again to show all',
   'Дельта обсягу (CVD)': 'Volume delta (CVD)', 'покупки мінус продажі, лише Binance': 'buys minus sells, Binance only', 'лише на Binance': 'Binance only',
   'Відкритий інтерес і фандинг': 'Open interest and funding', 'OI — інтерес, FR — ставка фандингу': 'OI: open interest, FR: funding rate', 'лише ф’ючерси Binance і Bybit': 'Binance and Bybit futures only', 'лише за 30 днів': '30 days only',
   // таймфрейми й час

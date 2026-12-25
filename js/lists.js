@@ -2,7 +2,7 @@
 import { load, save } from './store.js';
 import { tr } from './i18n.js';
 import { info, validId, subQuote, fetchQuote, loadSymbols, searchSymbols, EX } from './data.js';
-import { h, btn, icon, sheet, ask, confirmSheet, toast } from './ui.js';
+import { h, btn, icon, sheet, ask, confirmSheet, toast, desk } from './ui.js';
 import { badge } from './logos.js';
 
 const DEF = [{ id: 'l1', name: tr('Мій список'), items: ['bf:BTCUSDT', 'bf:ETHUSDT', 'bf:SOLUSDT', 'bf:BNBUSDT', 'bf:XAUUSDT', 'bf:CLUSDT', 'bf:NVDAUSDT', 'bf:TSLAUSDT'] }];
@@ -83,8 +83,11 @@ export function init(onOpen) {
   open = onOpen;
   boot(); render();
 }
-/** Відкритий символ видно одразу, навіть у довгому списку. */
-export function reveal() {
+/** Сусід відкритого символу в списку; якщо самого символу там нема — перший. */
+export const near = d => { const all = cur().items, i = all.indexOf(active); return all[i < 0 ? 0 : i + d]; };
+/** Відкритий символ видно одразу, навіть у довгому списку. id — куди щойно перейшли стрілкою. */
+export function reveal(id) {
+  if (id) return rowsById.get(id)?.el.scrollIntoView({ block: 'nearest' });
   const el = rowsById.get(active)?.el, box = body.parentNode, y = el && el.offsetTop - box.offsetTop;
   if (el && y + el.offsetHeight > box.clientHeight) box.scrollTop = y - (box.clientHeight - el.offsetHeight) / 2;
 }
@@ -185,7 +188,7 @@ async function newList() {
 }
 function pickList() {
   const box = h('div');
-  const s = sheet(tr('Списки'), box);
+  const s = sheet(tr('Списки'), box, { at: ttl });
   const paint = () => box.replaceChildren(
     ...lists.map(l => h('div.row.li' + (l === cur() ? '.on' : ''), {},
       h('button.grow', { type: 'button', onclick: () => { curId = l.id; store(); s.shut(); render(); } }, h('span', {}, l.name), h('small', {}, String(l.items.length))),
@@ -199,8 +202,8 @@ function pickList() {
 }
 
 /** Додати відкритий символ у будь-який зі списків. */
-export function addTo(id) {
-  const box = h('div'), s = sheet(tr('{0} у списках', info(id).ticker), box);
+export function addTo(id, at) {
+  const box = h('div'), s = sheet(tr('{0} у списках', info(id).ticker), box, { at });
   const paint = () => box.replaceChildren(
     ...listsWith(id).map(l => h('button.row', { type: 'button', 'aria-pressed': String(l.on), onclick: () => { put(id, l.id, !l.on); paint(); } }, h('span', {}, l.name), h('span.sp'), l.on && icon('check'))),
     h('button.row.add', { type: 'button', onclick: async () => { const l = await newList(); if (l) { put(id, l.id); s.shut(); } } }, icon('plus'), h('span', {}, tr('Створити список'))));
@@ -211,15 +214,21 @@ export function addTo(id) {
 
 const CHIPS = [[tr('Усі'), null], [tr('Binance ф’ючерси'), ['bf']], [tr('Binance спот'), ['bn']], ['Bybit', ['by', 'bs']], ['OKX', ['ok', 'os']], ['Bitstamp', ['bt']]];
 
-/** mode: 'open' — торкання відкриває графік; 'add' — додає у список. */
-export function search(mode) {
-  let list = [], ex = null, busy = true, timer;
+// та сама клавіша на українській і англійській розкладці: «иес» — це набране не тією розкладкою BTC
+const QWERTY = Object.fromEntries([...'ЙЦУКЕНГШЩЗФІЫВАПРОЛДЯЧСМИТЬ'].map((c, i) => [c, 'QWERTYUIOPASSDFGHJKLZXCVBNM'[i]]));
+const latin = q => q.toUpperCase().replace(/[А-ЯІ]/g, c => QWERTY[c] ?? c);
+
+/** mode: 'open' — торкання відкриває графік; 'add' — додає у список. typed — літера, з якої почали набирати на клавіатурі. */
+export function search(mode, typed = '') {
+  let list = [], ex = null, busy = true, timer, at = 0;
   const inp = h('input', { type: 'search', placeholder: tr('Пошук'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'search', 'aria-label': tr('Пошук символу') });
   const chips = h('div.chips'), res = h('ul.wl.find');
   const s = sheet(mode === 'add' ? tr('Додати символ') : tr('Пошук символу'), [h('div.sbox', {}, icon('search'), inp), chips, res], { full: true });
   const paintChips = () => chips.replaceChildren(...CHIPS.map(([t, f]) => h('button' + (f === ex ? '.on' : ''), { type: 'button', 'aria-pressed': String(f === ex), onclick: () => { ex = f; paintChips(); paint(); } }, t)));
   const paint = () => {
-    const found = searchSymbols(list, inp.value, ex);
+    let found = searchSymbols(list, inp.value, ex);
+    if (!found.length) found = searchSymbols(list, latin(inp.value), ex);
+    at = 0;
     if (!found.length) return res.replaceChildren(h('li.note', {}, busy ? tr('Завантажую символи…') : list.length ? tr('Нічого не знайдено') : tr('Біржі не відповідають. Перевір мережу й відкрий пошук ще раз.')));
     res.replaceChildren(...found.map(({ id }) => {
       const i = info(id), mk = () => icon(has(id) ? 'check' : 'plus');
@@ -231,8 +240,26 @@ export function search(mode) {
         badge(id, true), h('div.nm', {}, h('b', {}, i.ticker), h('small', {}, `${i.oil ? i.oil.name + ' · ' : ''}${i.base}${i.quote ? ' / ' + i.quote : ''}`)),
         h('div.pr', {}, h('small', {}, i.exName), h('small', {}, EX[i.ex].kind)), b));
     }));
+    if (desk()) step(0);
   };
-  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 70); });
+  /** Клавіатура десктопа: стрілки ведуть по знайденому, Enter відкриває, Esc закриває пошук. */
+  const step = d => {
+    const row = res.children[at + d];
+    if (!row?.querySelector('.rb')) return;
+    res.children[at]?.classList.remove('act'); row.classList.add('act'); at += d;
+    if (d) row.scrollIntoView({ block: 'nearest' });
+  };
+  inp.addEventListener('keydown', e => {
+    const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!desk() || e.isComposing || !d && !['Enter', 'Escape'].includes(e.key)) return;
+    e.preventDefault();
+    if (d) return step(d);
+    if (e.key === 'Escape') return s.shut(); // інакше перший Esc лише стирає набране
+    if (timer) { clearTimeout(timer); timer = 0; paint(); } // набрали й одразу Enter: список іще не встиг оновитись
+    res.children[at]?.querySelector('.rb')?.click();
+  });
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { timer = 0; paint(); }, 70); });
+  inp.value = typed;
   paintChips(); paint();
   loadSymbols(l => { list = l; paint(); }).then(l => { list = l; busy = false; paint(); });
   inp.focus();

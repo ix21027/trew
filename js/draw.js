@@ -245,6 +245,8 @@ export function restyle(patch) {
   save('styles', { ...load('styles', {}), [d.tool]: keep }); // наступна така фігура — з тим самим виглядом
   on.select(d);
 }
+/** Де на графіку стоїть фігура: 0 — лівий край, 1 — правий. */
+export const middle = d => { const xs = d.pts.map(p => px(p).x).filter(Number.isFinite); return xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 / box().width : 0; };
 export function toggleLock() {
   const d = selected(); if (!d) return;
   d.lock = !d.lock; paint(d); commit(); on.select(d);

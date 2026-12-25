@@ -54,18 +54,19 @@ export function ink(hex) {
 
 // ------------------------------------------------------------ індикатори
 
+/** short — назва в легенді й на смузі десктопа, де вона не збігається з ключем. */
 export const INDS = {
-  VOL: { name: tr('Об’єм'), main: true, kl: 'TVOL', def: null },
+  VOL: { name: tr('Об’єм'), short: tr('Об’єм'), main: true, kl: 'TVOL', def: null },
   MA: { name: tr('Ковзна середня (MA)'), main: true, kl: 'MA', def: [50, 200], max: 5, colors: ['#2962ff', '#ff9800', '#9c27b0', '#00bcd4', '#e91e63'] },
   EMA: { name: tr('Експоненційна середня (EMA)'), main: true, kl: 'EMA', def: [25, 60, 120, 240], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
   BOLL: { name: tr('Смуги Боллінджера'), main: true, kl: 'BOLL', def: [20, 2], colors: ['#f23645', '#2962ff', '#089981'] },
-  GRID: { name: tr('Автофібоначчі'), note: tr('чинні сітки й збіги таймфреймів'), main: true, kl: 'TGRID', def: [2], opt: 'fib' },
-  TREND: { name: tr('Трендові лінії'), note: tr('лінії, до яких ціна ще може дійти'), main: true, kl: 'TREND', def: null, opt: 'trend' },
-  WAVE: { name: tr('Хвилі Елліотта'), note: tr('імпульс 1–5 і корекція A-B-C'), main: true, kl: 'WAVE', def: null, opt: 'wave' },
-  ZONE: { name: tr('Зони дисбалансу'), note: tr('звідки почався різкий рух'), main: true, kl: 'ZONES', def: null, opt: 'zone' },
+  GRID: { name: tr('Автофібоначчі'), short: 'Fib', note: tr('чинні сітки й збіги таймфреймів'), main: true, kl: 'TGRID', def: [2], opt: 'fib' },
+  TREND: { name: tr('Трендові лінії'), short: 'Trend', note: tr('лінії, до яких ціна ще може дійти'), main: true, kl: 'TREND', def: null, opt: 'trend' },
+  WAVE: { name: tr('Хвилі Елліотта'), short: 'Elliott', note: tr('імпульс 1–5 і корекція A-B-C'), main: true, kl: 'WAVE', def: null, opt: 'wave' },
+  ZONE: { name: tr('Зони дисбалансу'), short: 'Zones', note: tr('звідки почався різкий рух'), main: true, kl: 'ZONES', def: null, opt: 'zone' },
   RSI: { name: 'RSI', kl: 'TRSI', def: [14] },
   MACD: { name: 'MACD', kl: 'TMACD', def: [12, 26, 9] },
-  STOCH: { name: tr('Стохастик'), kl: 'TSTOCH', def: [14, 1, 3] },
+  STOCH: { name: tr('Стохастик'), short: 'Stoch', kl: 'TSTOCH', def: [14, 1, 3] },
   ATR: { name: 'ATR', kl: 'TATR', def: [14] },
   CVD: { name: tr('Дельта обсягу (CVD)'), note: tr('покупки мінус продажі, лише Binance'), kl: 'TCVD', def: null },
   OI: { name: tr('Відкритий інтерес і фандинг'), note: tr('OI — інтерес, FR — ставка фандингу'), kl: 'TOI', def: null, net: true },
@@ -941,19 +942,22 @@ function axisSpeed() {
   const ev = chart._chartEvent, store = ev._chart.getChartStore(), { min, max } = LIMIT;
   const startX = ev._processXAxisScrollStartEvent, startY = ev._processYAxisScaleStartEvent, moveY = ev._processYAxisScalingEvent, zoomY = ev._zoomYAxis;
   const faster = (a, b) => (Math.abs(Math.log(a)) > Math.abs(Math.log(b)) ? a : b);
+  // відстані бібліотека міряє від краю сторінки, а на десктопі графік починається за смугою й панеллю
+  const at = e => { const r = chart.getDom().getBoundingClientRect(); return { ...e, pageX: e.pageX - r.left, pageY: e.pageY - r.top }; };
   let x0 = 0, px0 = 1, bar0 = BAR, y0 = 0, k = null;
-  ev._processXAxisScrollStartEvent = function (w, e) { x0 = e.x; px0 = Math.max(1, e.pageX); bar0 = store.getBarSpace().bar; return startX.call(this, w, e); };
+  ev._processXAxisScrollStartEvent = function (w, e) { x0 = e.x; px0 = Math.max(1, at(e).pageX); bar0 = store.getBarSpace().bar; return startX.call(this, w, e); };
   ev._processXAxisScrollingEvent = function (w, e) {
     const W = w.getBounding().width, left = Math.max(1, W - e.x) / Math.max(1, W - x0);
-    const want = Math.max(min, Math.min(max, bar0 * faster(left, Math.exp(px0 / Math.max(1, e.pageX) - 1))));
+    const want = Math.max(min, Math.min(max, bar0 * faster(left, Math.exp(px0 / Math.max(1, at(e).pageX) - 1))));
     store.zoom(10 * (want / store.getBarSpace().bar - 1), { x: W }, 'main'); // правий край стоїть на місці
     return false;
   };
-  ev._processYAxisScaleStartEvent = function (w, e) { y0 = e.y; return startY.call(this, w, e); };
+  ev._processYAxisScaleStartEvent = function (w, e) { y0 = e.y; return startY.call(this, w, at(e)); };
   ev._processYAxisScalingEvent = function (w, e) {
     const H = w.getBounding().height, pad = (H - 1) * 0.2;
     k = (H - y0 + pad) / (Math.max(0, H - e.y) + pad);
-    try { return moveY.call(this, w, { ...e, pageY: Math.max(1, e.pageY) }); } finally { k = null; }
+    const q = at(e);
+    try { return moveY.call(this, w, { ...q, pageY: Math.max(1, q.pageY) }); } finally { k = null; }
   };
   ev._zoomYAxis = function (axis, s, range) { return zoomY.call(this, axis, k === null ? s : Math.max(0.03, Math.min(30, faster(s, k))), range); };
 }

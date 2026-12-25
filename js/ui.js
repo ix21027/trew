@@ -1,5 +1,10 @@
 // Дрібні будівельні блоки інтерфейсу.
 import { tr } from './i18n.js';
+import { COARSE } from './tools.js';
+
+const wide = matchMedia('(min-width: 900px)');
+/** Десктоп — широке вікно, яким керують мишею. Телефон боком і планшет мають звичайну нижню панель. */
+export const desk = () => wide.matches && !COARSE;
 
 const I = {
   list: '<path d="M5 7h18M5 14h18M5 21h12"/>',
@@ -78,36 +83,69 @@ export const COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#
 
 export const btn = (ic, label, onclick, cls = '') => h('button.ib' + cls, { type: 'button', 'aria-label': label, title: label, onclick }, icon(ic));
 
-/** Шторка знизу; title — текст або готовий елемент. <dialog> сам закривається кнопкою «Назад» на Android і Esc. */
-export function sheet(title, body, { full = false, onClose, tools } = {}) {
-  const d = h('dialog.sheet' + (full ? '.full' : ''));
+/**
+ * Меню на десктопі висить біля своєї кнопки at: під верхньою панеллю, праворуч від смуги, над тим, що внизу; або стоїть у точці at — [x, y]. Графік під ним не темніє.
+ * Повертає move(dx, dy): меню можна відтягти за заголовок, і далі воно стоїть там, де його лишили.
+ */
+function hang(d, at) {
+  let pos = Array.isArray(at) ? at : null, r = pos ? { top: pos[1], bottom: pos[1] - 6 } : at.getBoundingClientRect();
+  const side = !pos && at.closest('#rail'), up = !pos && !side && r.top > innerHeight / 2;
+  const put = () => {
+    const W = innerWidth - d.offsetWidth - 8, H = innerHeight - 8;
+    const [x, y] = pos ?? [side ? r.right + 10 : r.left, side ? Math.min(r.top, H - d.offsetHeight) : up ? r.top - 6 - d.offsetHeight : r.bottom + 6];
+    const v = { x: Math.max(8, Math.min(W, x)), y: Math.max(8, Math.min(H - 40, y)), h: side ? H - 8 : up ? r.top - 14 : H - r.bottom - 6 };
+    if (pos) pos = [v.x, v.y];
+    for (const k in v) d.style.setProperty('--' + k, Math.round(v[k]) + 'px');
+  };
+  const again = () => { if (at.isConnected) r = at.getBoundingClientRect(); put(); }, size = new ResizeObserver(put);
+  put(); size.observe(d); addEventListener('resize', again);
+  d.addEventListener('close', () => { size.disconnect(); removeEventListener('resize', again); });
+  return (dx, dy) => { const [x, y] = pos ?? [d.offsetLeft, d.offsetTop]; pos = [x + dx, y + dy]; put(); };
+}
+
+/** Шторка знизу, а на десктопі — меню біля at: кнопки або точки (без at — вікно посередині); size — клас із шириною меню. title — текст або готовий елемент. <dialog> сам закривається кнопкою «Назад» на Android і Esc. */
+export function sheet(title, body, { full = false, onClose, tools, at, size } = {}) {
+  const hung = at && desk(), d = h('dialog.sheet' + (full ? '.full' : '') + (hung ? '.pop' : '') + (hung && size ? '.' + size : ''));
   const close = () => { if (d.open) d.close(); };
   const head = h('header', {}, h('i.grip'), title instanceof Node ? title : h('b', {}, title), h('span.sp'), tools, btn('close', tr('Закрити'), close));
   d.append(head, h('div.sb', {}, body));
   // закриваємо лише дотиком, який почався на затемненні: інакше шторку гасить той самий дотик, що її відкрив
   let armed = false;
   d.addEventListener('pointerdown', e => { armed = e.target === d; });
-  d.addEventListener('click', e => { if (armed && e.target === d) close(); });
+  d.addEventListener('click', e => {
+    if (!armed || e.target !== d) return;
+    close();
+    // клац по іншій кнопці панелі одразу робить її справу: меню не треба спершу закривати окремо
+    const b = hung && document.elementFromPoint(e.clientX, e.clientY)?.closest('#tools button, #rail button');
+    if (b && b !== at) b.click();
+  });
   d.addEventListener('close', () => { document.body.append(...d.querySelectorAll('.toast')); d.remove(); onClose?.(); });
   // тягнути можна за весь заголовок, також за кнопки: дотик стає змахом після 12 px
-  let y0 = null, drag = false;
-  head.addEventListener('pointerdown', e => { y0 = e.clientY; drag = false; });
+  let y0 = null, x0 = 0, drag = false, move = null;
+  head.addEventListener('pointerdown', e => { y0 = e.clientY; x0 = e.clientX; drag = false; });
   head.addEventListener('pointermove', e => {
     if (e.pointerType === 'mouse' && !e.buttons) y0 = null; // кнопку миші відпустили поза заголовком
     if (y0 === null) return;
     const dy = e.clientY - y0;
+    if (desk()) {
+      if (!move || !drag && Math.hypot(e.clientX - x0, dy) < 6) return;
+      if (!drag) { drag = true; head.setPointerCapture(e.pointerId); }
+      move(e.clientX - x0, dy); x0 = e.clientX; y0 = e.clientY;
+      return;
+    }
     if (!drag && dy >= 12) { drag = true; head.setPointerCapture(e.pointerId); }
     if (drag) d.style.transform = `translateY(${Math.max(0, dy)}px)`;
   });
   const up = e => {
     if (y0 === null) return;
     const dy = e.clientY - y0; y0 = null; d.style.transform = '';
-    if (drag && dy > 70) close();
+    if (drag && dy > 70 && !desk()) close();
   };
   head.addEventListener('pointerup', up);
   head.addEventListener('pointercancel', up);
   document.body.append(d);
   d.showModal();
+  if (hung) move = hang(d, at);
   d.tabIndex = -1; d.focus({ preventScroll: true }); // інакше фокус дістає перша кнопка, і iPhone малює навколо неї рамку
   d.shut = close;
   return d;
@@ -149,7 +187,7 @@ export function swipePick(el, get, onpick) {
     const r = el.getBoundingClientRect(), w = s.pop.offsetWidth, x = r.left + r.right > innerWidth ? r.right - w : r.left;
     s.pop.style.left = `${Math.max(8, Math.min(innerWidth - 8 - w, x))}px`;
   };
-  el.addEventListener('pointerdown', e => { eat = false; if (!e.button) s = { y: e.clientY, p: e.pointerId }; });
+  el.addEventListener('pointerdown', e => { eat = false; if (!e.button && !desk()) s = { y: e.clientY, p: e.pointerId }; }); // на десктопі все вибране й так на панелі
   el.addEventListener('pointermove', e => {
     if (!s || e.pointerId !== s.p) return;
     const d = s.y - e.clientY;
@@ -252,6 +290,23 @@ export function floating(host, label, head, body, { place, onplace, onClose } = 
   el.tabIndex = -1; el.focus({ preventScroll: true });
   el.shut = close;
   return el;
+}
+
+/** Підпис праворуч від кнопок смуги: на відміну від title, з’являється одразу і може мати свою кнопку. of(кнопка) — що в ньому стоїть. */
+export function labels(bar, of) {
+  let tip = null, now = null, t;
+  const hide = () => { clearTimeout(t); tip?.remove(); tip = now = null; }, leave = () => { clearTimeout(t); t = setTimeout(hide, 160); };
+  bar.addEventListener('pointerover', e => {
+    const b = e.target.closest('button');
+    clearTimeout(t);
+    if (!b || b === now) return;
+    hide(); now = b;
+    const r = b.getBoundingClientRect();
+    tip = h('div.tip', { style: `left:${r.right + 6}px;top:${r.top + r.height / 2}px`, onpointerenter: () => clearTimeout(t), onpointerleave: leave, onclick: hide }, of(b));
+    document.body.append(tip);
+  });
+  bar.addEventListener('pointerleave', leave);
+  bar.addEventListener('click', hide); bar.addEventListener('scroll', hide);
 }
 
 let tt;
