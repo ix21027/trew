@@ -87,6 +87,7 @@ function glue(bars, tf) {
     const t = bucket(k.timestamp, tf), o = out.at(-1);
     if (o?.timestamp !== t) { out.push({ ...k, timestamp: t }); continue; }
     o.high = Math.max(o.high, k.high); o.low = Math.min(o.low, k.low); o.close = k.close; o.volume += k.volume;
+    if (k.buy !== undefined) o.buy += k.buy;
   }
   return out;
 }
@@ -172,7 +173,8 @@ async function btGet(sym, step, limit, end) {
 }
 
 const decs = s => { const m = /\.(\d*?)0*$/.exec(s); return m ? m[1].length : 0; };
-const mk = (t, o, h, l, c, v) => ({ timestamp: +t, open: +o, high: +h, low: +l, close: +c, volume: +v });
+/** buy — скільки з обсягу купили ринковими ордерами; знає це лише Binance. */
+const mk = (t, o, h, l, c, v, buy) => ({ timestamp: +t, open: +o, high: +h, low: +l, close: +c, volume: +v, ...(buy === undefined ? {} : { buy: +buy }) });
 
 /** Свічки за зростанням часу; `end` — лише старші за цей час, `aside` — не для відкритого графіка. */
 export const fetchBars = (id, t, opt) => { const tf = feedTf(id, t); return tf.base ? fetchGlued(id, tf, opt) : fetchNative(id, tf, opt); };
@@ -206,7 +208,7 @@ async function fetchNative(id, tf, { end = null, limit = 1000 } = {}) {
     full = limit;
     const q = `symbol=${sym}&interval=${tf.bn}&limit=${limit}` + (end ? `&endTime=${end - 1}` : '');
     raw = ex === 'bn' ? await bnSpot('/api/v3/klines?' + q) : await getJson('https://fapi.binance.com/fapi/v1/klines?' + q);
-    raw = raw.map(k => k.slice(0, 6));
+    raw = raw.map(k => [...k.slice(0, 6), k[9]]);
   } else if (ex === 'by' || ex === 'bs') {
     full = limit;
     raw = await byGet(`/v5/market/kline?category=${ex === 'by' ? 'linear' : 'spot'}&symbol=${sym}&interval=${tf.by}&limit=${limit}` + (end ? `&end=${end - 1}` : ''));
@@ -259,6 +261,37 @@ export async function fetchQuote(id) {
   }
   const [j] = await okGet('/api/v5/market/ticker?instId=' + sym);
   return { p: j.last, o: +j.open24h };
+}
+
+// ------------------------------------------ відкритий інтерес і фандинг
+
+const OI_STEP = { bf: { '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1D': '1d' }, by: { '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1D': '1d' } };
+/** Крок записів інтересу для таймфрейму: найбільший, на якому кінець кожної свічки — запис. null — біржа історії не дає. */
+export const oiStep = (id, tf) => { const all = OI_STEP[info(id).ex]; return all ? Object.keys(all).map(tfOf).filter(t => tf.ms % t.ms === 0).at(-1) ?? tfOf('5m') : null; };
+/** Скільки часу назад біржа пам’ятає інтерес: Binance — місяць, старіше — помилка. */
+export const oiFloor = id => (info(id).ex === 'bf' ? Date.now() - 30 * DAY + HOUR : 0);
+const minute = t => Math.round(+t / MIN) * MIN; // виплата о 08:00 записана на мілісекунду пізніше
+/** Записи [час, скільки монет у відкритих контрактах] за зростанням, не пізніші за end. */
+export async function fetchOi(id, step, { end = null, limit = 500 } = {}) {
+  const { ex, sym } = info(id), p = OI_STEP[ex][step.id];
+  if (ex === 'bf') return (await getJson(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${sym}&period=${p}&limit=${limit}` + (end ? `&endTime=${end}` : ''))).map(x => [x.timestamp, +x.sumOpenInterest]);
+  return (await byGet(`/v5/market/open-interest?category=linear&symbol=${sym}&intervalTime=${p}&limit=${Math.min(limit, 200)}` + (end ? `&endTime=${end}` : ''))).map(x => [+x.timestamp, +(x.singleOpenInterest ?? x.openInterest)]).reverse(); // openInterest у Bybit рахує обидві сторони угоди
+}
+/** Виплати [час, ставка] за зростанням, не пізніші за end. */
+export async function fetchFunding(id, { end = null } = {}) {
+  const { ex, sym } = info(id);
+  if (ex === 'bf') return (await getJson(`https://fapi.binance.com/fapi/v1/fundingRate?symbol=${sym}&limit=1000` + (end ? `&endTime=${end}` : ''))).map(x => [minute(x.fundingTime), +x.fundingRate]);
+  return (await byGet(`/v5/market/funding/history?category=linear&symbol=${sym}&limit=200` + (end ? `&endTime=${end}` : ''))).map(x => [minute(x.fundingRateTimestamp), +x.fundingRate]).reverse();
+}
+/** Що зараз: інтерес, ставка найближчої виплати і її час. */
+export async function fetchOiNow(id) {
+  const { ex, sym } = info(id);
+  if (ex === 'bf') {
+    const [o, f] = await Promise.all([getJson('https://fapi.binance.com/fapi/v1/openInterest?symbol=' + sym), getJson('https://fapi.binance.com/fapi/v1/premiumIndex?symbol=' + sym)]);
+    return { oi: +o.openInterest, rate: +f.lastFundingRate, next: +f.nextFundingTime };
+  }
+  const [x] = await byGet('/v5/market/tickers?category=linear&symbol=' + sym);
+  return { oi: +(x.singleOpenInterest ?? x.openInterest), rate: +x.fundingRate, next: +x.nextFundingTime };
 }
 
 // ------------------------------------------------------------- WebSocket
@@ -425,7 +458,7 @@ export function subBars(id, t, cb) {
     });
   }
   const { ex, sym } = info(id);
-  if (ex === 'bn' || ex === 'bf') return S[ex].sub(`${sym.toLowerCase()}@kline_${tf.bn}`, ({ k }) => cb(mk(k.t, k.o, k.h, k.l, k.c, k.v)));
+  if (ex === 'bn' || ex === 'bf') return S[ex].sub(`${sym.toLowerCase()}@kline_${tf.bn}`, ({ k }) => cb(mk(k.t, k.o, k.h, k.l, k.c, k.v, k.V)));
   if (ex === 'by' || ex === 'bs') return S[ex].sub(`kline.${tf.by}.${sym}`, d => d.forEach(k => cb(mk(k.start, k.open, k.high, k.low, k.close, k.volume))));
   if (ex === 'bt') return btBars(id, tf, cb);
   return S.okc.sub(`candle${tf.ok}|${sym}`, d => d.forEach(k => cb(mk(k[0], k[1], k[2], k[3], k[4], k[6]))));

@@ -1,4 +1,4 @@
-// Автофібоначчі й трендові: типи рівнів, типові налаштування і перевірка того, що лежить у сховищі.
+// Автофібоначчі, трендові, хвилі й зони: типи рівнів, типові налаштування і перевірка того, що лежить у сховищі.
 import { tr } from './i18n.js';
 import { TOOLS, useSets } from './tools.js';
 import { tfOf } from './data.js';
@@ -25,6 +25,7 @@ export const MEET_TFS = ['15m', '1h', '4h', '1D', '1W', '1M'];
 const PAINTS = ['#2962ff', '#ff9800', '#4caf50', '#e91e63', '#00bcd4', '#9c27b0', '#f23645', '#ffeb3b', '#089981', '#673ab7', '#80cbc4', '#787b86'];
 
 const WAVES = ['#2962ff', '#ff9800', '#9c27b0']; // кольори ступенів, від старшого
+const ZONES = ['4h', '1D']; // старші зони, від яких ставлять ордер
 const HEX = /^#[0-9a-f]{6}$/i;
 const one = (v, all, def) => (all.includes(v) ? v : def), int = (v, lo, hi, def) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def);
 const yes = (v, def) => (typeof v === 'boolean' ? v : def), hex = (v, def) => (HEX.test(v) ? v : def), obj = v => (v && typeof v === 'object' ? v : {});
@@ -47,11 +48,11 @@ export const repaint = (cs, k, c) => cs.map((x, i) => (i === k ? c : x === c ? c
 
 /** Налаштування зі сховища або чужого файлу: чого бракує чи що зіпсовано — типове. */
 export function tuned(raw) {
-  const f = obj(obj(raw).fib), t = obj(obj(raw).trend), w = obj(obj(raw).wave), type = one(f.type, TYPES.map(([k]) => k), 'short'), tfs = Array.isArray(f.tfs) ? MEET_TFS.filter(x => f.tfs.includes(x)) : [];
-  const known = x => typeof x === 'string' && tfOf(x).id === x, src = Array.isArray(f.src) ? [...new Set(f.src)].filter(known).sort((a, b) => tfOf(a).ms - tfOf(b).ms) : [];
+  const f = obj(obj(raw).fib), t = obj(obj(raw).trend), w = obj(obj(raw).wave), z = obj(obj(raw).zone), type = one(f.type, TYPES.map(([k]) => k), 'short'), tfs = Array.isArray(f.tfs) ? MEET_TFS.filter(x => f.tfs.includes(x)) : [];
+  const known = x => typeof x === 'string' && tfOf(x).id === x, from = (v, def) => (Array.isArray(v) ? [...new Set(v)].filter(known).sort((a, b) => tfOf(a).ms - tfOf(b).ms) : def);
   return {
     fib: {
-      n: int(f.n, 1, 9, 2), src, show: one(f.show, ['grid', 'meet', 'both'], 'grid'), type, lv: Array.isArray(f.lv) ? levelsOf(type).map(l => l.v).filter(v => f.lv.includes(v)) : null, dir: one(f.dir, [0, 1, -1], 0),
+      n: int(f.n, 1, 9, 2), src: from(f.src, []), show: one(f.show, ['grid', 'meet', 'both'], 'grid'), type, lv: Array.isArray(f.lv) ? levelsOf(type).map(l => l.v).filter(v => f.lv.includes(v)) : null, dir: one(f.dir, [0, 1, -1], 0),
       goal: yes(f.goal, true), tag: yes(f.tag, true), one: yes(f.one, false), cs: paints(f, PAINTS), off: Array.isArray(f.off) ? f.off.filter(x => typeof x === 'string').slice(-HIDDEN) : [],
       tfs: tfs.length > 1 ? tfs : ['4h', '1D', '1W'], gap: one(f.gap, GAPS, 0.5), min: int(f.min, 2, 4, 2),
     },
@@ -59,7 +60,8 @@ export function tuned(raw) {
       level: one(t.level, ['M', 'D', 'both'], 'M'), dir: one(t.dir, [0, 1, -1], 0), n: int(t.n, 1, 9, 3), old: yes(t.old, true), back: one(t.back, BACK, 0),
       up: hex(t.up, '#089981'), dn: hex(t.dn, '#f23645'), w: int(t.w, 1, 3, 1), tag: yes(t.tag, true),
     },
-    wave: { src: known(w.src) ? w.src : '', off: Array.isArray(w.off) ? ['0', '1', '2'].filter(x => w.off.includes(x)) : [], line: yes(w.line, true), aim: yes(w.aim, true), cs: paints(w, WAVES) },
+    wave: { src: known(w.src) ? w.src : '', off: Array.isArray(w.off) ? ['0', '1', '2'].filter(x => w.off.includes(x)) : [], line: yes(w.line, true), aim: yes(w.aim, true), next: yes(w.next, false), cs: paints(w, WAVES) },
+    zone: { src: from(z.src, ZONES), n: int(z.n, 1, 9, 2), old: yes(z.old, false), up: hex(z.up, '#089981'), dn: hex(z.dn, '#f23645') },
   };
 }
 /** Скільки останніх сіток показати. */

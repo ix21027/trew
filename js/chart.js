@@ -1,10 +1,12 @@
 // Графік: тема, індикатори, завантаження свічок і живе оновлення.
-import { fetchBars, subBars, onReconnect, barEnd, info, tfOf, FeedError } from './data.js';
+import { fetchBars, subBars, onReconnect, barEnd, info, tfOf, oiFloor, FeedError } from './data.js';
 import { rgba } from './tools.js';
 import { liveGrids, meets } from './grid.js';
 import { trendLines, finer, nearest, priceAt, indexAt, timeAt, month } from './trend.js';
 import { history, feed, onHistory } from './hist.js';
-import { count, anchor, label } from './wave.js';
+import { ahead, anchor, count, label } from './wave.js';
+import { findZones, liveZones, nearZones } from './zone.js';
+import { seek, interest, perBar, onInterest } from './oi.js';
 import { tuned, gridsOf, levelsOf, shownLevels, slot, END, GOAL } from './auto.js';
 import { opens } from './markets.js';
 import { tr, locale } from './i18n.js';
@@ -60,15 +62,22 @@ export const INDS = {
   GRID: { name: tr('Автофібоначчі'), note: tr('чинні сітки й збіги таймфреймів'), main: true, kl: 'TGRID', def: [2], opt: 'fib' },
   TREND: { name: tr('Трендові лінії'), note: tr('лінії, до яких ціна ще може дійти'), main: true, kl: 'TREND', def: null, opt: 'trend' },
   WAVE: { name: tr('Хвилі Елліотта'), note: tr('імпульс 1–5 і корекція A-B-C'), main: true, kl: 'WAVE', def: null, opt: 'wave' },
+  ZONE: { name: tr('Зони дисбалансу'), note: tr('звідки почався різкий рух'), main: true, kl: 'ZONES', def: null, opt: 'zone' },
   RSI: { name: 'RSI', kl: 'TRSI', def: [14] },
   MACD: { name: 'MACD', kl: 'TMACD', def: [12, 26, 9] },
   STOCH: { name: tr('Стохастик'), kl: 'TSTOCH', def: [14, 1, 3] },
   ATR: { name: 'ATR', kl: 'TATR', def: [14] },
+  CVD: { name: tr('Дельта обсягу (CVD)'), note: tr('покупки мінус продажі, лише Binance'), kl: 'TCVD', def: null },
+  OI: { name: tr('Відкритий інтерес і фандинг'), note: tr('OI — інтерес, FR — ставка фандингу'), kl: 'TOI', def: null, net: true },
 };
 
 /** Колір чисел у легенді: зелений/червоний або, де задано палітрою, як текст. */
 const tone = up => theme.val ?? (up ? theme.up : theme.dn);
-const big = v => (v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(v < 10 ? 2 : 0));
+const big = v => (v < 0 ? '−' + big(-v) : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(v < 10 ? 2 : 0));
+/** Три значущі цифри: 1.16M, 35.0K, 116K. */
+const short = v => { const t = big(v), n = parseFloat(t); return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + t.replace(/[\d.−]/g, ''); };
+const note = text => [{ title: '', value: { text, color: theme.muted } }]; // сірий напис у легенді
+const signed = (v, text) => ({ title: '', value: { text: (v < 0 ? '−' : '+') + text(Math.abs(v)), color: tone(v >= 0) } });
 
 /** Перша й остання свічки, чия середина справді на екрані. Коли справа порожньо, бібліотека вважає видимими й ті, що за лівим краєм. */
 function onScreen() {
@@ -80,6 +89,22 @@ function onScreen() {
   return [a, b];
 }
 
+/** Стовпчики від низу панелі: v(i) — висота, up(i) — чи зелений. Найбільший на екрані, але не менший за floor, займає частку part панелі. */
+function stand({ ctx, chart, bounding, xAxis }, part, v, up, floor = 0) {
+  const { from, to } = chart.getVisibleRange(), [a, b] = onScreen(), w = Math.max(1, chart.getBarSpace().gapBar), H = bounding.height * part;
+  let max = floor;
+  for (let i = a; i <= b; i++) max = Math.max(max, v(i) ?? 0);
+  if (!max) return;
+  for (const side of [true, false]) {
+    ctx.fillStyle = rgba(side ? theme.up : theme.dn, 0.4);
+    for (let i = from; i < to; i++) {
+      if (v(i) === undefined || up(i) !== side) continue;
+      const hh = Math.max(1, (v(i) / max) * H);
+      ctx.fillRect(Math.round(xAxis.convertToPixel(i) - w / 2), bounding.height - hh, w, hh);
+    }
+  }
+}
+
 // Обсяг унизу основного графіка, без власної панелі й без впливу на шкалу цін.
 K.registerIndicator({
   name: 'TVOL', shortName: tr('Об’єм'), figures: [], calc: d => d.map(k => ({ v: k.volume, up: k.close >= k.open })),
@@ -87,22 +112,7 @@ K.registerIndicator({
     const r = indicator.result[crosshair.dataIndex ?? indicator.result.length - 1];
     return { name: tr('Об’єм'), calcParamsText: '', features: [], legends: r ? [{ title: { text: '', color: theme.muted }, value: { text: big(r.v), color: tone(r.up) } }] : [] };
   },
-  draw({ ctx, chart, indicator, bounding, xAxis }) {
-    const { from, to } = chart.getVisibleRange(), [a, b] = onScreen(), r = indicator.result, w = Math.max(1, chart.getBarSpace().gapBar);
-    let max = 0;
-    for (let i = a; i <= b; i++) max = Math.max(max, r[i]?.v ?? 0);
-    if (!max) return true;
-    const H = bounding.height * 0.17;
-    for (const up of [true, false]) {
-      ctx.fillStyle = rgba(up ? theme.up : theme.dn, 0.4);
-      for (let i = from; i < to; i++) {
-        if (!r[i] || r[i].up !== up) continue;
-        const hh = Math.max(1, (r[i].v / max) * H);
-        ctx.fillRect(Math.round(xAxis.convertToPixel(i) - w / 2), bounding.height - hh, w, hh);
-      }
-    }
-    return true;
-  },
+  draw(o) { const r = o.indicator.result; stand(o, 0.17, i => r[i]?.v, i => r[i].up); return true; },
 });
 
 const rma = (src, n) => {
@@ -188,6 +198,57 @@ K.registerIndicator({
   calc: (d, { calcParams: [n] }) => rows(d.length, { v: rma(d.map((k, i) => (i ? Math.max(k.high - k.low, Math.abs(k.high - d[i - 1].close), Math.abs(k.low - d[i - 1].close)) : k.high - k.low)), n) }),
 });
 
+// Дельта обсягу: скільки купили ринковими ордерами мінус скільки продали. Стовпчик — за свічку, лінія — сума.
+let zero = { key: '', t: 0 }; // звідки рахується сума: щоб дотягнута історія не зсувала чисел на шкалі
+K.registerIndicator({
+  name: 'TCVD', shortName: 'CVD', shouldFormatBigNumber: true, precision: 2, figures: [ln('v', '', 'k')],
+  calc(d) {
+    const key = cur.id + cur.tf?.id;
+    if (zero.key !== key && d.length) zero = { key, t: d[0].timestamp };
+    let sum = 0, base = 0;
+    const out = d.map(k => {
+      if (k.buy === undefined) return {};
+      const x = 2 * k.buy - k.volume;
+      sum += x; if (k.timestamp < zero.t) base = sum;
+      return { v: sum, d: x, a: Math.abs(x), part: k.volume ? x / k.volume : 0 };
+    });
+    if (base) for (const o of out) o.v -= base;
+    return out;
+  },
+  createTooltipDataSource({ indicator: { result }, crosshair }) {
+    const r = result[crosshair.dataIndex ?? result.length - 1];
+    return { name: 'CVD', calcParamsText: '', features: [], legends: !r ? [] : r.d === undefined ? note(tr('лише на Binance')) : [signed(r.d, big), signed(r.part, x => (x * 100).toFixed(1) + '%')] };
+  },
+  draw(o) { const r = o.indicator.result; stand(o, 0.4, i => r[i]?.a, i => r[i].d >= 0); return false; },
+});
+// Відкритий інтерес — лінія, фандинг — стовпчики: зелені, коли платять лонги, червоні — коли шорти.
+const FLAT = 0.0003; // до такої ставки стовпчики не на всю висоту: звичайні 0.01 % — це третина
+let flow = null;
+K.registerIndicator({
+  name: 'TOI', shortName: 'OI', shouldFormatBigNumber: true, precision: 2, figures: [ln('v', '', 'd')],
+  calc(d) {
+    flow = cur.id ? interest(cur.id, cur.tf) : null;
+    return flow ? perBar(d, cur.tf, flow).map(o => (o.f === undefined ? o : { ...o, a: Math.abs(o.f) })) : d.map(() => ({}));
+  },
+  createTooltipDataSource({ indicator: { result }, crosshair }) {
+    const n = result.length - 1, i = crosshair.dataIndex ?? n, r = result[i], was = result[i - 1]?.v, rate = x => (x * 100).toFixed(4) + '%', out = [];
+    if (!flow || flow.wait || flow.bad || !r) out.push(...note(!flow ? tr('лише ф’ючерси Binance і Bybit') : flow.wait ? '…' : tr('немає даних')));
+    else {
+      if (r.v === undefined) out.push(...note(chart.getDataList()[i]?.timestamp < oiFloor(cur.id) ? tr('лише за 30 днів') : '—'));
+      else out.push({ title: '', value: { text: short(r.v), color: theme.d } }, ...(was && cur.tf.ms >= 3e5 ? [signed(r.v / was - 1, x => (x * 100).toFixed(x < 0.01 ? 2 : 1) + '%')] : []));
+      if (r.f !== undefined) out.push({ ...signed(r.f, rate), title: { text: 'FR ', color: theme.muted } });
+      if (i === n && flow.rate !== undefined) out.push({ ...signed(flow.rate, rate), title: { text: '→ ', color: theme.muted } }); // ставка найближчої виплати
+    }
+    return { name: 'OI', calcParamsText: '', features: [], legends: out };
+  },
+  draw(o) {
+    const r = o.indicator.result, d = chart.getDataList(), { from, to } = chart.getVisibleRange(), first = d[Math.max(0, 2 * from - to)];
+    if (first) seek(cur.id, cur.tf, first.timestamp); // з запасом на один екран ліворуч
+    stand(o, 0.4, i => r[i]?.a, i => r[i].f >= 0, FLAT);
+    return false;
+  },
+});
+
 // Автофібоначчі: рівні найновіших сіток, які ще діють, і місця, де сходяться рівні різних таймфреймів. На шкалу цін не впливає.
 const GRID_KEY = [0, 1, -0.27, 0.618, 0.5, 0.382, -0.18, -0.618, 0.236, 0.786, 0.86]; // чий підпис важливіший, коли тісно
 export const MEET = '#c77700'; const MANY = 16; // колір збігу; коли рівнів більше, збігалося б усе підряд, тож беруться лише основні
@@ -264,13 +325,15 @@ function meeting(list, closed, most, o, lv) {
   return { zones, wait, bad };
 }
 /** Найближче до ціни згори й знизу — для легенди: на екран воно може й не потрапити. */
-function around(ps) {
+function around(ps, color = (p, good) => tone(good)) {
   const now = chart.getDataList().at(-1)?.close, up = Math.min(...ps.filter(p => p > now)), dn = Math.max(...ps.filter(p => p <= now));
-  return [['▲ ', up, false], ['▼ ', dn, true]].filter(([, p]) => Number.isFinite(p)).map(([text, p, good]) => ({ title: { text, color: tone(good) }, value: { text: levelPrice(p), color: theme.muted } }));
+  return [['▲ ', up, false], ['▼ ', dn, true]].filter(([, p]) => Number.isFinite(p)).map(([text, p, good]) => ({ title: { text, color: color(p, good) }, value: { text: levelPrice(p), color: theme.muted } }));
 }
-const note = text => [{ title: '', value: { text, color: theme.muted } }];
+/** Де стоять підписи індикаторів: хто малюється пізніше (порядок — zLevel), той обходить уже намальоване. */
+const texts = {};
+const textsOf = id => (chart.getIndicators({ id: 'i_' + id }).length ? texts[id] ?? [] : []);
 K.registerIndicator({
-  name: 'TGRID', shortName: 'Fib', figures: [],
+  name: 'TGRID', zLevel: 1, shortName: 'Fib', figures: [],
   calc(list, { calcParams: [most, o] }) {
     const n = list.length;
     if (!n || !cur.tf) return [];
@@ -286,6 +349,7 @@ K.registerIndicator({
     return { name: ['Fib', ...(tfs.length > 3 ? ['×' + tfs.length] : tfs)].join(' '), calcParamsText: '', features: [], legends: out };
   },
   draw({ ctx, indicator: { result: [r], calcParams: [, o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
+    texts.GRID = [];
     if (!r) return true;
     const { lv, zones = [] } = r, grids = r.grids.filter(g => !g.off), list = chart.getDataList(), many = o.src.length > 1;
     const X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), LINE = 13, up = scale.inv ? -1 : 1, top = w < 560 ? 46 : 7; // на телефоні рядок цін угорі доходить до підписів
@@ -338,7 +402,7 @@ K.registerIndicator({
     });
     for (const p of put) {
       ctx.fillStyle = rgba(theme.bg, 0.8); ctx.fillRect(p.left - 2, p.at - 6.5, size(p.text) + 4, 13);
-      ctx.fillStyle = p.c; ctx.fillText(p.text, p.left, p.at + 0.5);
+      ctx.fillStyle = p.c; ctx.fillText(p.text, p.left, p.at + 0.5); texts.GRID.push({ l: p.left, r: p.left + size(p.text), y: p.at });
     }
     ctx.restore();
     return true;
@@ -364,7 +428,7 @@ function trends(price, o) {
 }
 const trendColor = (l, o) => ink(l.d > 0 ? o.up : o.dn);
 K.registerIndicator({
-  name: 'TREND', shortName: 'Trend', figures: [],
+  name: 'TREND', zLevel: 2, shortName: 'Trend', figures: [],
   calc: (list, { calcParams: [o] }) => (list.length && cur.tf ? [trends(list.at(-1).close, o)] : []),
   createTooltipDataSource: ({ indicator: { result: [r] } }) => ({
     name: 'Trend', calcParamsText: '', features: [],
@@ -418,14 +482,19 @@ function wavesNow(list, closed, o) {
     counted.set(bars, got = { key, ws });
   }
   const put = m => ({ ...m, at: seat(list, bars[m.i].timestamp, tf, m.p, m.d) });
-  return { ws: got.ws.map(({ start, marks, now: { t, i, d, tip, end, goal, stop } }, deg) => ({ deg, t, goal, stop, off: o.off.includes(String(deg)), pts: [start, ...marks, ...(t && tip >= 0 ? [{ t, i: tip, d, p: end, open: true }] : [])].map(put) })) };
+  return { raw: got.ws, ws: got.ws.map(({ start, marks, now: { t, i, d, tip, end, goal, stop } }, deg) => ({ deg, t, goal, stop, off: o.off.includes(String(deg)), pts: [start, ...marks, ...(t && tip >= 0 ? [{ t, i: tip, d, p: end, open: true }] : [])].map(put) })) };
 }
 /** Ступені, які видно: приховані й ті, чиї хвилі на екрані вужчі за підпис, не малюємо. */
 const wavesSeen = r => { const { bar } = chart.getBarSpace(); return (r?.ws ?? []).filter(({ off, pts }) => !off && (pts.at(-1).at - pts[0].at) * bar >= 10 * (pts.length - 1)); };
+/** Можливе продовження — від наймолодшого видимого ступеня, в якого вже є чим міряти наступні хвилі. */
+function nextNow(r, o) {
+  if (r && o.next) for (const { deg } of wavesSeen(r).reverse()) { const n = ahead(r.raw, deg); if (n.path.length) return { deg, ...n }; }
+  return null;
+}
 /** Остання хвиля ступеня: зі знаком питання, коли вона ще триває. */
 export const waveName = ({ t, deg, pts }) => (t ? label(t, deg) + '?' : label(pts.at(-1).t, deg));
 K.registerIndicator({
-  name: 'WAVE', shortName: 'Elliott', figures: [],
+  name: 'WAVE', zLevel: 3, shortName: 'Elliott', figures: [],
   calc(list, { calcParams: [o] }) {
     const n = list.length;
     return n && cur.tf ? [wavesNow(list, barEnd(list[n - 1].timestamp, cur.tf) > Date.now() ? n - 1 : n, o)] : [];
@@ -438,32 +507,122 @@ K.registerIndicator({
     };
   },
   draw({ ctx, indicator: { result: [r], calcParams: [o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
-    const X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), all = wavesSeen(r), put = [];
+    const X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), all = wavesSeen(r), own = texts.WAVE = [], put = textsOf('GRID').slice();
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     if (o.line) for (const { deg, pts } of all) {
       ctx.strokeStyle = ink(o.cs[deg]); ctx.lineWidth = deg ? 1 : 1.5;
       pts.slice(1).forEach((b, k) => { ctx.setLineDash(b.open ? [4, 4] : []); far(ctx, X(pts[k].at), Y(pts[k].p), X(b.at), Y(b.p), 8); });
     }
+    const next = nextNow(r, o), list = chart.getDataList(), last = list.length - 1, sideOf = d => (d > 0 !== scale.inv ? -1 : 1);
+    // скільки триватиме хвиля, ніщо не каже: повороти стоять через рівні проміжки праворуч від ціни, а не на своєму часі
+    const steps = [], roof = w < 300 ? 92 : w < 560 ? 80 : 40; // вище на телефоні стоїть рядок цін
+    for (const z of next?.path ?? []) {
+      const y = Y(z.p), off = y < 8 || y > h - 8;
+      steps.push({ ...z, x: X(last) + STEP * (steps.length + 1), y: off ? (y < 8 ? roof : h - 34) : y, off });
+      if (off) break; // далі за краєм шлях уже нічого не каже
+    }
+    if (next) {
+      ctx.strokeStyle = ctx.fillStyle = ink(o.cs[next.deg]); ctx.lineWidth = 1.5; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(X(last), Y(list[last].close)); for (const { x, y } of steps) ctx.lineTo(x, y); ctx.stroke();
+      ctx.setLineDash([]);
+      for (const { x, y, p, to, off } of steps) {
+        ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
+        if (to && !off) { ctx.globalAlpha = 0.18; ctx.fillRect(x - 9, Math.min(Y(p), Y(to)), 18, Math.abs(Y(p) - Y(to))); ctx.globalAlpha = 1; } // до наступної звичної цілі
+      }
+    }
     ctx.setLineDash([]); ctx.strokeStyle = rgba(theme.bg, 0.85); ctx.lineWidth = 3; ctx.font = `11px ${FONT}`;
-    for (const t of tagList(yAxis, h)) if (t.name) { const half = ctx.measureText(t.name).width / 2 + 6; put.push({ x: w - half, y: t.at, half, tag: true }); } // мітки біля шкали малюються зверху, підписи їх обходять
+    for (const t of tagList(yAxis, h)) if (t.name) put.push({ l: w - ctx.measureText(t.name).width - 12, r: w, y: t.at, tag: true }); // мітки біля шкали малюються зверху, підписи їх обходять
+    /** Підпис над верхом чи під низом; де вже щось стоїть — далі від нього. false — місця не знайшлось. */
+    const write = (text, x, y, side) => {
+      const half = ctx.measureText(text).width / 2 + 1;
+      if (x < -half || x > w + half) return true;
+      for (let k = 0; k < 5 && y > -9 && y < h + 9; k++, y += side * 14) {
+        if ([...put, ...own].some(p => p.l < x + half && p.r > x - half && Math.abs(p.y - y) < (p.tag ? 16 : 13))) continue;
+        ctx.strokeText(text, x, y); ctx.fillText(text, x, y); own.push({ l: x - half, r: x + half, y });
+        return true;
+      }
+      return false;
+    };
     for (const { deg, pts } of all) {
       ctx.font = `700 ${13 - deg}px ${FONT}`; ctx.fillStyle = ink(o.cs[deg]);
-      for (const m of pts.slice(1)) {
-        const text = label(m.t, deg) + (m.open ? '?' : ''), x = X(m.at), side = m.d > 0 !== scale.inv ? -1 : 1, half = ctx.measureText(text).width / 2 + 1;
-        if (x < -half || x > w + half) continue;
-        for (let k = 0, y = Y(m.p) + side * 11; k < 4 && y > -9 && y < h + 9; k++, y += side * 14) { // над верхом свічки чи під низом; де вже стоїть старший підпис — далі від неї
-          if (put.some(p => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < (p.tag ? 16 : 13))) continue;
-          ctx.strokeText(text, x, y); ctx.fillText(text, x, y); put.push({ x, y, half });
-          break;
-        }
-      }
+      for (const m of pts.slice(1)) { const side = sideOf(m.d); write(label(m.t, deg) + (m.open ? '?' : ''), X(m.at), Y(m.p) + side * 11, side); }
+    }
+    for (const { t, d, p, x, y, off } of steps) {
+      const up = sideOf(d), side = (up < 0 ? y < roof : y > h - 34) ? -up : up, price = levelPrice(p); // біля краю підпис — з другого боку
+      ctx.fillStyle = ink(o.cs[next.deg]); ctx.font = `700 ${13 - next.deg}px ${FONT}`; write(label(t, next.deg), x, y + side * 11, side);
+      ctx.font = `11px ${FONT}`; const text = off ? `${up < 0 ? '▲' : '▼'} ${price}` : price, at = Math.min(x, w - ctx.measureText(text).width / 2 - 3);
+      if (!write(text, at, y + side * 24, side)) write(text, at, y - side * 12, -side);
     }
     ctx.restore();
     return true;
   },
 });
-/** Що зараз показує автофібоначчі (GRID), трендові (TREND) чи хвилі (WAVE) і яка ціна — для віконця налаштувань. */
-export const autoNow = id => ({ price: chart.getDataList().at(-1)?.close, ...(chart.getIndicators({ id: 'i_' + id })[0]?.result[0] ?? {}) });
+// Зони дисбалансу: межі й долю кожної рахує zone.js із закритих свічок вибраних таймфреймів, тут — найближчі до ціни і де їх намалювати.
+const based = new WeakMap();
+function zonesNow(list, closed, o) {
+  const out = [], price = list.at(-1).close;
+  let wait = false, bad = false;
+  for (const tf of o.src.length ? o.src.map(tfOf) : [cur.tf]) {
+    const { bars, shut, bad: no } = rowsOf(tf, list, closed);
+    if (!bars.length) { if (no) bad = true; else wait = true; continue; }
+    const key = [shut, bars[0].timestamp, bars[shut - 1]?.close].join();
+    let got = based.get(bars);
+    if (got?.key !== key) based.set(bars, got = { key, all: findZones(bars, shut, tf.ms < 864e5 ? 2 : 1) }); // короткого виходу за межу мало: менше ніж на дні — два закриття поспіль
+    for (const z of nearZones(liveZones(got.all, bars[shut]).filter(z => o.old || !z.used), price, o.n)) out.push({ ...z, tf, from: bars[z.a].timestamp, to: bars[z.i].timestamp });
+  }
+  return { zones: out, wait, bad };
+}
+const zoneColor = (z, o) => ink(z.s > 0 ? o.up : o.dn);
+K.registerIndicator({
+  name: 'ZONES', zLevel: 4, shortName: 'Zones', figures: [],
+  calc(list, { calcParams: [o] }) {
+    const n = list.length;
+    return n && cur.tf ? [zonesNow(list, barEnd(list[n - 1].timestamp, cur.tf) > Date.now() ? n - 1 : n, o)] : [];
+  },
+  createTooltipDataSource: ({ indicator: { result: [r], calcParams: [o] } }) => ({
+    name: ['Zones', ...(o.src.length > 3 ? ['×' + o.src.length] : o.src.map(id => tfOf(id).label))].join(' '), calcParamsText: '', features: [],
+    legends: r?.zones.length ? around(r.zones.map(z => z.near), p => zoneColor(r.zones.find(z => z.near === p), o)) : note(!r || r.wait ? '…' : r.bad ? tr('немає даних') : tr('немає зон')),
+  }),
+  draw({ ctx, indicator: { result: [r], calcParams: [o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
+    const list = chart.getDataList(), { bar } = chart.getBarSpace();
+    if (!r?.zones.length || !list.length) return true;
+    const x0 = xAxis.convertToPixel(0) - bar / 2, X = t => x0 + indexAt(list, t, cur.tf.ms) * bar, Y = v => yAxis.convertToPixel(v);
+    ctx.save(); ctx.lineWidth = 1; ctx.font = `11px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    // підпис — праворуч, лівіше за рівні автофібоначчі й мітки біля шкали
+    const grid = chart.getIndicators({ id: 'i_GRID' })[0]?.calcParams[1], names = tagList(yAxis, h).filter(t => t.name).map(t => ({ y: t.at, w: ctx.measureText(t.name).width + 12 })), column = w - 4 - (grid?.tag ? gridRoom(grid) - 12 : 0);
+    const put = [...textsOf('WAVE'), ...textsOf('GRID').filter(p => p.l < column)]; // рівень, що відступив від мітки на шкалі, стоїть уже в стовпці зон
+    const seen = r.zones.map(z => ({ z, c: zoneColor(z, o), x: Math.max(-2, X(z.from)), y: Y(z.near), far: Y(z.far) })).filter(p => p.x < w && Math.max(p.y, p.far) > 0 && Math.min(p.y, p.far) < h);
+    for (const { z, c, x, y, far } of seen) {
+      const top = Math.min(y, far), H = Math.max(2, Math.abs(y - far)), end = X(z.to);
+      ctx.fillStyle = rgba(c, z.used ? 0.04 : 0.08); ctx.fillRect(x, top, w - x, H);
+      if (end > x) { ctx.fillStyle = rgba(c, z.used ? 0.08 : 0.16); ctx.fillRect(x, top, end - x, H); } // сама пауза — густіша
+      ctx.strokeStyle = c; ctx.setLineDash(z.used ? [5, 4] : []);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.strokeStyle = rgba(theme.bg, 0.85); ctx.lineWidth = 3;
+    /** Правий край підпису в рядку at: лівіше за все, що там уже стоїть. */
+    const free = (at, size) => {
+      let x = column - (grid?.tag ? 0 : Math.max(0, ...names.filter(t => Math.abs(t.y - at) < 15).map(t => t.w)));
+      for (let k = 0, hit; k < 6 && (hit = put.find(p => Math.abs(p.y - at) < 12 && p.l - 6 < x && x - size - 6 < p.r)); k++) x = hit.l - 8;
+      return x;
+    };
+    for (const { z, c, y, far } of seen) {
+      // з боку зони, під самою межею, а де тісно — по другий бік чи рядком далі (нема й там — без підпису); стрілка — межа за краєм екрана
+      const text = `${y < 0 ? '▲ ' : y > h ? '▼ ' : ''}${z.tf.label} ${levelPrice(z.near)}`, size = ctx.measureText(text).width;
+      const at = [9, -9, 22, -22, 35, -35].map(d => Math.min(h - 20, Math.max(w < 560 ? 46 : 7, y + (far > y ? d : -d)))).find(q => free(q, size) - size > 2);
+      if (at === undefined) continue;
+      const x = free(at, size);
+      ctx.strokeText(text, x, at); ctx.fillStyle = c; ctx.fillText(text, x, at); put.push({ l: x - size, r: x, y: at });
+    }
+    ctx.restore();
+    return true;
+  },
+});
+/** Що зараз показує автофібоначчі (GRID), трендові (TREND), хвилі (WAVE) чи зони (ZONE) і яка ціна — для віконця налаштувань. */
+export const autoNow = id => {
+  const { result: [r] = [], calcParams } = chart.getIndicators({ id: 'i_' + id })[0] ?? {};
+  return { price: chart.getDataList().at(-1)?.close, ...r, ...(id === 'WAVE' && r && { next: nextNow(r, calcParams[0]) }) };
+};
 
 // ---------------------------------------------------------- мітки на шкалі
 
@@ -487,7 +646,7 @@ function tagList(yAxis, height) {
   const trend = chart.getIndicators({ id: 'i_TREND' })[0], o = trend?.calcParams[0];
   if (o?.tag) for (const l of trend.result[0]?.lines ?? []) add(l.now, { bg: trendColor(l, o) });
   const wave = chart.getIndicators({ id: 'i_WAVE' })[0], { aim, cs } = wave?.calcParams[0] ?? {}, aims = new Map(); // у різних ступенів злам буває спільний
-  if (aim) for (const w of wavesSeen(wave.result[0])) if (w.t) for (const [word, v] of [[tr('ціль'), w.goal], [tr('злам'), w.stop]]) if (v > 0) aims.set(word + v, { v, bg: ink(cs[w.deg]), name: word, ...aims.get(word + v), of: [...(aims.get(word + v)?.of ?? []), label(w.t, w.deg)] });
+  if (aim) { const next = nextNow(wave.result[0], wave.calcParams[0]); for (const w of wavesSeen(wave.result[0])) if (w.t) for (const [word, v] of [[tr('ціль'), next?.goals.get(w.deg) ?? w.goal], [tr('злам'), w.stop]]) if (v > 0) aims.set(word + v, { v, bg: ink(cs[w.deg]), name: word, ...aims.get(word + v), of: [...(aims.get(word + v)?.of ?? []), label(w.t, w.deg)] }); }
   for (const { v, bg, name, of } of aims.values()) add(v, { bg, name: `${name} ${of.join(' ')}` });
   // плашка ціни з відліком займає від −11 до +25 px навколо своєї лінії
   const py = yAxis.convertToNicePixel(last.close), half = TAG_H / 2;
@@ -627,7 +786,8 @@ function formatDate({ timestamp: ts, template, type }) {
 }
 
 const BAR = 7, LIMIT = { min: 1, max: 60 }; // звична ширина свічки та її межі
-const ROOM = 56, ROOM_GRID = 112; // вільне місце праворуч від останньої свічки; з автофібоначчі там стоять підписи рівнів
+const ROOM = 56, ROOM_GRID = 112, STEP = 32; // вільне місце праворуч від останньої свічки; з автофібоначчі там стоять підписи рівнів, а з продовженням хвиль — до чотирьох поворотів через STEP
+const gridRoom = o => (o.tag ? ROOM_GRID + (o.src.length > 1 ? 16 : 0) : ROOM); // з кількома таймфреймами підпис починається з таймфрейму
 let room;
 const GAP = [0.18, 0.2]; // вільне місце над свічками й під ними: унизу стоїть обсяг
 /** Подвійний дотик по шкалі часу повертає звичний масштаб і останню свічку, як у TradingView. Для шкали ціни це вміє бібліотека. */
@@ -647,7 +807,7 @@ function timeAxisTaps(el) {
 export function create(el, h) {
   hooks = h;
   K.registerLocale('uk', { time: '', open: '', high: '', low: '', close: '', volume: '', change: '', turnover: '', second: tr('с'), minute: tr('хв'), hour: tr('г'), day: tr('Д'), week: tr('Т'), month: tr('М'), year: tr('Р') });
-  chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: LIMIT, yAxis: { gap: { top: GAP[0], bottom: GAP[1] } } } });
+  chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v).replace(/\.?0+(?=[KMB]$)/, '') }, layout: { barSpaceLimit: LIMIT, yAxis: { gap: { top: GAP[0], bottom: GAP[1] } } } });
   chart.setBarSpace(BAR);
   timeAxisTaps(el);
   chart.setOffsetRightDistance(room = ROOM);
@@ -678,7 +838,8 @@ export function create(el, h) {
   chart.createOverlay({ name: 'tags', id: '__tags', paneId: PANE, lock: true, zLevel: -1, points: [{ timestamp: Date.now(), value: 1 }] });
   chart.createOverlay({ name: 'markets', id: '__markets', paneId: PANE, lock: true, zLevel: -2, points: [{ timestamp: Date.now(), value: 1 }] });
   onReconnect(() => { if (Date.now() - loadedAt > 3000) catchUp(); });
-  onHistory(id => { if (id === cur.id && shown) { fresh++; setIndicators(shown); } });
+  const again = id => { if (id === cur.id && shown) { fresh++; setIndicators(shown); } };
+  onHistory(again); onInterest(again);
   return chart;
 }
 
@@ -872,25 +1033,36 @@ export const inverted = () => scale.inv;
  * тому задаємо все разом. Поля в неї прив’язані до ціни: top — з боку дорожчого, тож на перевернутій міняються місцями.
  */
 export function setScale(o) {
+  /** Шкала показує й повороти продовження хвиль, скільки їх уміщається: свічкам лишається щонайменше половина висоти. */
+  const createRange = ({ defaultRange: { from, to } }) => {
+    const wave = chart.getIndicators({ id: 'i_WAVE' })[0], f = scale.log ? v => Math.sign(v) * Math.log10(1 + Math.abs(v)) : v => v, most = 2 * (f(to) - f(from)); // логарифм — той самий, що в осі бібліотеки
+    if (wave && chart.getVisibleRange().to >= chart.getDataList().length) for (const { p } of nextNow(wave.result[0], wave.calcParams[0])?.path ?? []) {
+      const lo = Math.min(from, p), hi = Math.max(to, p);
+      if (!(f(hi) - f(lo) <= most)) break;
+      from = lo; to = hi;
+    }
+    return { from, to, range: to - from, realFrom: f(from), realTo: f(to), realRange: f(to) - f(from), displayFrom: from, displayTo: to, displayRange: to - from };
+  };
   // зсунуту руками шкалу бібліотека скидає в автоматичну; переворот має лишити той самий проміжок цін
   const keep = (o.log ?? scale.log) === scale.log && !isAuto() ? { ...axis().getRange() } : null;
   Object.assign(scale, o);
   const [top, bottom] = scale.inv ? [GAP[1], GAP[0]] : GAP;
-  chart.overrideYAxis({ paneId: PANE, name: scale.log ? 'logarithm' : 'normal', reverse: scale.inv, gap: { top, bottom } });
+  chart.overrideYAxis({ paneId: PANE, name: scale.log ? 'logarithm' : 'normal', reverse: scale.inv, gap: { top, bottom }, createRange });
+  axis().minSpan = () => (scale.log ? 0.05 : 1) * 10 ** -(chart.getSymbol()?.pricePrecision ?? 2); // бібліотека бере найменшу точність з-поміж індикаторів, і монета за мільйонні частки лягала в пряму лінію
   if (keep) { axis().setRange(keep); chart.resize(); }
 }
 
 let shown = null, fresh = 0; // fresh міняється з приходом історії: за ним бібліотека бачить, що треба перерахувати
 export function setIndicators(state) {
   shown = state;
-  const opt = tuned(state.opt), wide = state.GRID && opt.fib.tag ? ROOM_GRID + (opt.fib.src.length > 1 ? 16 : 0) : ROOM; // з кількома таймфреймами підпис починається з таймфрейму
+  const opt = tuned(state.opt), wide = Math.max(state.GRID ? gridRoom(opt.fib) : ROOM, state.WAVE && opt.wave.next ? 4 * STEP + 24 : 0);
   if (wide !== room) chart.setOffsetRightDistance(room = wide);
   for (const [id, def] of Object.entries(INDS)) {
     const want = state[id], iid = 'i_' + id, paneId = def.main ? PANE : 'p_' + id;
     const have = chart.getIndicators({ id: iid }).length > 0;
     if (!want) { if (have) chart.removeIndicator({ id: iid }); continue; }
     const st = def.colors ? { styles: { lines: (theme.lines?.[id] ?? def.colors).map(color => ({ style: 'solid', smooth: false, size: 1.5, dashedValue: [2, 2], color })) } } : {};
-    const params = def.opt ? [...(def.def ? [gridsOf(want)] : []), opt[def.opt], fresh] : def.def && want;
+    const params = def.opt ? [...(def.def ? [gridsOf(want)] : []), opt[def.opt], fresh] : def.net ? [fresh] : def.def && want;
     const conf = { name: def.kl, id: iid, paneId, ...(params ? { calcParams: params } : {}), ...(def.max ? { createTooltipDataSource: maLegend } : {}), ...st };
     if (have) chart.overrideIndicator(conf);
     else {

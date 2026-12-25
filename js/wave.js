@@ -126,13 +126,50 @@ function pattern(bars, last, s, d, kind, prev = 0) {
 
 // Куди зазвичай доходить хвиля: 2, 4, A і B повертають частку попередньої, 3 і 5 міряють першою, C — хвилею A
 const WAY = { 2: [0.5, 0.618, 0.786], 3: [1.618, 2.618, 4.236], 4: [0.382, 0.5, 0.618], 5: [1, 1.618, 2.618], A: [0.382, 0.5, 0.618], B: [0.5, 0.618, 0.786], C: [1, 1.618, 2.618] };
-/** stop — ціна, за якою підпис хвилі, що триває, вже хибний; goal — найближча ціль, до якої вона ще не дійшла. ps — ціни від початку візерунка. */
+const NEXT = { 1: '2', 2: '3', 3: '4', 4: '5', A: 'B', B: 'C' }; // 5 і C — кінець візерунка
+/**
+ * Ціни для хвилі t у бік d: all — звичні цілі, від ближчої; stop — за нею підпис хибний; need — далі за неї хвиля мусить дійти, wall — до неї дійти не може.
+ * ps — ціни поворотів від початку візерунка, tip — найдальша ціна хвилі.
+ */
+function reach(t, d, ps, tip) {
+  const at = k => ps.at(-k), push = '35C'.includes(t), stop = t === '2' || t === 'B' ? at(2) : t === '4' ? at(3) : at(1), [a, b] = { 2: [2, 1], 3: [3, 2], 4: [2, 1], 5: [5, 4], A: [6, 1], B: [2, 1], C: [3, 2] }[t]?.map(at) ?? [];
+  if (!(a > 0)) return { all: [], stop, need: tip, wall: d * Infinity };
+  let wall = '24B'.includes(t) ? stop : d * Infinity; // 2, 4 і B не доходять до зламу
+  // третя не буває найкоротшою: коли вона коротша за першу, п’ята має бути коротшою за неї — і у відсотках, і в пунктах
+  if (t === '5') for (const [short, end] of [[at(2) / at(3) < b / a === d > 0, at(1) * (at(2) / at(3))], [(at(2) - at(3)) * d < (b - a) * d, at(1) + at(2) - at(3)]]) if (short) wall = d * Math.min(d * wall, d * end);
+  return {
+    all: WAY[t].map(r => (push ? at(1) * (b / a) ** r : b + (a - b) * r)), // довгі рухи міряємо відсотками, відкати — як сітка Фібоначчі
+    stop, wall, need: push ? d * Math.max(d * tip, d * at(2)) : tip, // 3, 5 і C мають вийти за попередню вершину
+  };
+}
+const within = (d, need, wall) => p => (p - need) * d > 0 && (wall - p) * d > 0;
+/** stop — ціна, за якою підпис хвилі, що триває, вже хибний; goal — найближча ціль, до якої вона ще не дійшла. */
 function aims(t, d, ps, tip) {
-  const at = k => ps.at(-k), stop = t === '2' || t === 'B' ? at(2) : t === '4' ? at(3) : at(1), [a, b] = { 2: [2, 1], 3: [3, 2], 4: [2, 1], 5: [5, 4], A: [6, 1], B: [2, 1], C: [3, 2] }[t]?.map(at) ?? [];
-  if (!(a > 0)) return { stop };
-  const past = '35C'.includes(t) ? [tip, at(2)] : [tip], stay = '24B'.includes(t) ? stop : d * Infinity; // 3, 5 і C мають вийти за попередню вершину, а 2, 4 і B — не дійти до зламу
-  const goal = WAY[t].map(r => ('35C'.includes(t) ? at(1) * (b / a) ** r : b + (a - b) * r)).find(p => past.every(x => (p - x) * d > 0) && (stay - p) * d > 0); // довгі рухи міряємо відсотками, відкати — як сітка Фібоначчі
-  return { stop, goal };
+  const { all, stop, need, wall } = reach(t, d, ps, tip), goal = all.find(within(d, need, wall));
+  return { stop, ...(all.length && { goal }) };
+}
+/**
+ * Що далі за рахунком count(): path — повороти від хвилі, що триває на ступені g, до кінця його візерунка, { t, d, p, to }: p — найближча звична ціль, to — наступна за нею.
+ * Остання хвиля візерунка закінчується разом із хвилею старшого ступеня, тому ціна в них одна. goals — цілі ступенів за цим продовженням.
+ */
+export function ahead(ws, g) {
+  const prices = k => [ws[k].start, ...ws[k].marks].map(m => m.p), ps = prices(g), path = [], goals = new Map();
+  let { t, d, end: tip } = ws[g].now;
+  for (let first = true; t; first = false, t = NEXT[t], d = -d) {
+    const own = reach(t, d, ps, tip), up = [], limits = () => ['need', 'wall'].map((f, i) => d * Math[i ? 'min' : 'max'](...[own, ...up].map(x => d * x[f])));
+    if (!own.all.length) break; // першу хвилю ще нема чим міряти
+    if (!NEXT[t]) for (let k = g - 1; k >= 0 && ws[k].now.t && ws[k].now.d === d; k--) { const w = ws[k].now; up.push({ k, ...reach(w.t, d, prices(k), w.end) }); if (NEXT[w.t]) break; }
+    let [need, wall] = limits();
+    while (up.length && (wall - need) * d <= 0) { up.pop(); [need, wall] = limits(); } // разом не виходить: старша хвиля піде далі сама
+    const fits = within(d, need, wall), near = own.all.find(fits), next = p => own.all.find(x => fits(x) && (x - p) * d > 0), elder = up.flatMap(x => x.all).filter(fits).sort((x, y) => (x - y) * d);
+    let p = elder.find(x => (x - near) * d >= 0 && (next(near) - x) * d >= 0) ?? near ?? elder[0];
+    if (p === undefined && first && (tip - need) * d >= 0) { ps.push(tip); continue; } // усі звичні цілі пройдено: поворот — там, куди вона вже дійшла
+    p ??= Number.isFinite(wall) ? (need + wall) / 2 : need;
+    path.push({ t, d, p, to: next(p) }); ps.push(tip = p);
+    if (first) goals.set(g, p);
+    for (const { k } of up) goals.set(k, p);
+  }
+  return { path, goals };
 }
 
 /** Перша свічка вікна. Воно зсувається цілими блоками, а не щосвічки: інакше разом із початком щоразу їхав би й рахунок. ms — довжина свічки. */

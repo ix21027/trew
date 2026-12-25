@@ -1,9 +1,10 @@
-// Віконце налаштувань трендових, автофібоначчі й хвиль: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
+// Віконце налаштувань трендових, автофібоначчі, хвиль і зон: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
 import { tr, locale } from './i18n.js';
 import { tfOf, allTfs } from './data.js';
 import { h, btn, segmented, stepper, toggle, floating, COLORS } from './ui.js';
 import { tuned, turn, gridsOf, levelsOf, shownLevels, slot, repaint, hide, TYPES, GAPS, BACK, MEET_TFS } from './auto.js';
 import * as C from './chart.js';
+import { label } from './wave.js';
 
 const DIRS = [[0, tr('Усі')], [1, tr('Ріст')], [-1, tr('Спад')]], COUNT = Array.from({ length: 9 }, (_, i) => i + 1);
 const row = (name, ...ctl) => h('div.fl', {}, h('span', {}, name), ...ctl);
@@ -12,7 +13,7 @@ const pct = (p, now) => `${p >= now ? '+' : '−'}${Math.abs((p / now - 1) * 100
 const day = ts => { const d = new Date(ts); return [d.getUTCDate(), new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short' }).format(ts).replace('.', '').slice(0, 4), String(d.getUTCFullYear()).slice(2)].join('\u00a0'); };
 
 let win = null, show = null; // відкрите віконце і перемикач його вкладок
-/** ind — стан індикаторів застосунку, apply — зберегти його й перемалювати; tab — GRID, TREND чи WAVE; place, onplace — де стояло віконце. */
+/** ind — стан індикаторів застосунку, apply — зберегти його й перемалювати; tab — GRID, TREND, WAVE чи ZONE; place, onplace — де стояло віконце. */
 export function openTune(tab, { ind, apply, place, onplace }) {
   if (win) return show(tab);
   const body = h('div'), tabs = h('div.seg', { role: 'tablist' });
@@ -102,12 +103,24 @@ export function openTune(tab, { ind, apply, place, onplace }) {
       h('h3', {}, tr('Таймфрейм')), source(o.src ? [o.src] : [], src => { put({ src: src.at(-1) ?? '' }); draw(); }),
       toggle(tr('Лінії між хвилями'), o.line, line => put({ line })),
       toggle(tr('Ціль і злам рахунку'), o.aim, aim => put({ aim })),
+      toggle(tr('Можливе продовження'), o.next, next => { put({ next }); draw(); }), ...(o.next ? [plan()] : []),
       ...paint(tr('Кольори'), [0, 1, 2].map(k => [k, tr('Ступінь {0}', k + 1)]), k => opt().wave.cs[k], (k, c) => { put({ cs: repaint(opt().wave.cs, k, c) }); refresh(); }),
     ];
   };
+  const zone = () => {
+    const o = opt().zone, put = patch => set('zone', patch);
+    return [
+      power('ZONE', tr('Зони дисбалансу')),
+      h('h3', {}, tr('Таймфрейм')), source(o.src, src => { put({ src }); draw(); }),
+      row(tr('З кожного боку ціни'), stepper(COUNT, o.n, n => put({ n }), tr('З кожного боку ціни'))),
+      toggle(tr('Уже торкані'), o.old, old => put({ old })),
+      ...paint(tr('Кольори'), [['up', tr('Покупець')], ['dn', tr('Продавець')]], k => opt().zone[k], (k, c) => put({ [k]: c })),
+      list(),
+    ];
+  };
   const waveList = () => {
-    const { ws, wait } = C.autoNow('WAVE'), o = opt().wave, price = p => (p > 0 ? C.levelPrice(p) : '—');
-    return !ind.WAVE ? [] : !ws || wait ? null : ws.map(w => ({ key: String(w.deg), c: o.cs[w.deg], text: C.waveName(w), note: w.t ? [w.goal > 0 && `${tr('ціль')} ${price(w.goal)}`, `${tr('злам')} ${price(w.stop)}`].filter(Boolean).join(' · ') : tr('завершено'), off: o.off.includes(String(w.deg)) }));
+    const { ws, wait, next } = C.autoNow('WAVE'), o = opt().wave, price = p => (p > 0 ? C.levelPrice(p) : '—');
+    return !ind.WAVE ? [] : !ws || wait ? null : ws.map(w => ({ key: String(w.deg), c: o.cs[w.deg], text: C.waveName(w), note: w.t ? [(next?.goals.get(w.deg) ?? w.goal) > 0 && `${tr('ціль')} ${price(next?.goals.get(w.deg) ?? w.goal)}`, `${tr('злам')} ${price(w.stop)}`].filter(Boolean).join(' · ') : tr('завершено'), off: o.off.includes(String(w.deg)) }));
   };
   const gridList = () => {
     const { grids, late } = C.autoNow('GRID'), o = opt().fib;
@@ -123,9 +136,10 @@ export function openTune(tab, { ind, apply, place, onplace }) {
   const rows = { fib: { box: h('div.now.fibs'), get: gridList, put: eyes('fib'), above: true }, wave: { box: h('div.now.fibs'), get: waveList, put: eyes('wave'), above: true } };
   /** Рядки списку: напрям, ціна, відстань і звідки взялось. */
   const now = () => {
-    const r = C.autoNow(tab), o = opt().trend, price = r.price;
+    const r = C.autoNow(tab), o = opt()[tab === 'ZONE' ? 'zone' : 'trend'], price = r.price;
     if (!ind[tab] || !price) return [];
     const items = tab === 'TREND' ? (r.lines ?? []).map(l => ({ p: l.now, c: l.d > 0 ? o.up : o.dn, sign: l.d > 0 ? '↑' : '↓', text: `${day(l.src[l.a].timestamp)} → ${day(l.src[l.b].timestamp)}` }))
+      : tab === 'ZONE' ? (r.zones ?? []).map(z => ({ p: z.near, c: z.s > 0 ? o.up : o.dn, sign: z.tf.label, text: z.used ? tr('торкана') : z.hit ? tr('перший дотик') : tr('не торкана') }))
       : (r.zones ?? []).map(z => ({ p: z.p, c: C.MEET, sign: `×${z.n}`, text: z.tfs.map(t => `${t.label} ${[...new Set(z.of.filter(x => x.tf === t).map(x => String(x.v).replace('-', '−')))].join('/')}`).join(' · ') }));
     return items.sort((a, b) => b.p - a.p).map(x => ({ ...x, price: C.levelPrice(x.p), far: pct(x.p, price) }));
   };
@@ -134,8 +148,17 @@ export function openTune(tab, { ind, apply, place, onplace }) {
     live.push({ box, get: now, put: (box, items) => box.replaceChildren(...(items.length ? [h('h3', {}, tr('Зараз'))] : []), ...items.map(x => h('div', {}, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.sign} ${x.price}`), h('span', {}, x.far), h('small', {}, x.text)))) });
     return box;
   };
+  /** Повороти можливого продовження: хвиля, найближча звична ціль, відстань до неї і наступна ціль. */
+  const plan = () => {
+    const box = h('div.now');
+    live.push({ box, get: () => {
+      const { next, price } = C.autoNow('WAVE');
+      return !next ? [] : next.path.map(z => ({ c: opt().wave.cs[next.deg], name: label(z.t, next.deg), price: C.levelPrice(z.p), far: pct(z.p, price), to: z.to ? tr('до {0}', C.levelPrice(z.to)) : '' }));
+    }, put: (box, items) => box.replaceChildren(...(items.length ? items.map(x => h('div', {}, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.name} ${x.price}`), h('span', {}, x.far), h('small', {}, x.to))) : [h('small', {}, tr('поки нічим міряти наступні хвилі'))])) });
+    return box;
+  };
   let was = '';
-  const state = () => JSON.stringify([ind.GRID, ind.TREND, ind.WAVE]);
+  const state = () => JSON.stringify([ind.GRID, ind.TREND, ind.WAVE, ind.ZONE]);
   const refresh = () => {
     if (was !== state()) return draw(); // вимкнули чи ввімкнули в списку індикаторів
     for (const l of live) {
@@ -149,8 +172,8 @@ export function openTune(tab, { ind, apply, place, onplace }) {
   const draw = () => {
     const y = body.parentElement?.scrollTop ?? 0;
     live = []; was = state();
-    tabs.replaceChildren(...[['TREND', tr('Трендові')], ['GRID', tr('Автофіб')], ['WAVE', tr('Хвилі')]].map(([k, name]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
-    body.replaceChildren(...(tab === 'GRID' ? fib() : tab === 'WAVE' ? waves() : trend()).flat().filter(Boolean));
+    tabs.replaceChildren(...[['TREND', tr('Лінії')], ['GRID', tr('Фіб')], ['WAVE', tr('Хвилі')], ['ZONE', tr('Зони')]].map(([k, name]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
+    body.replaceChildren(...({ GRID: fib, WAVE: waves, ZONE: zone }[tab] ?? trend)().flat().filter(Boolean));
     if (body.parentElement) body.parentElement.scrollTop = y;
     refresh();
   };
