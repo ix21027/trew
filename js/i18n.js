@@ -48,7 +48,9 @@ const EN = {
   'Згорнути': 'Collapse', 'Розгорнути': 'Expand', 'Менше': 'Less', 'Більше': 'More', 'Трендові': 'Trend lines', 'Автофіб': 'Auto Fib', 'Ріст': 'Up', 'Спад': 'Down', 'Напрям': 'Direction', 'Тип': 'Type', 'Скорочений': 'Short', 'Повний': 'Full',
   'Таймфрейми': 'Intervals', 'Останніх сіток': 'Latest grids', 'Показати': 'Show', 'Жодного': 'None', 'Сітки': 'Grids', 'Збіги': 'Confluence', 'Збіг': 'Confluence', 'Разом': 'Both', 'Збіги таймфреймів': 'Timeframe confluence', 'Щонайменше': 'At least', 'Допуск': 'Tolerance',
   'Ціль −0.18…−0.27': 'Target −0.18…−0.27', 'Підписи': 'Labels', 'Місячні': 'Monthly', 'Денні': 'Daily', 'Обидві': 'Both', 'З кожного боку ціни': 'Per side of the price', 'Минулий цикл': 'Previous cycle', 'Історія': 'History', 'уся': 'all', '{0} міс': '{0} mo', '{0} р': '{0} y',
-  'Ціна на шкалі': 'Price on the scale', 'Зараз': 'Now',
+  'Ціна на шкалі': 'Price on the scale', 'Зараз': 'Now', 'Авто': 'Auto', 'Сітка {0}': 'Grid {0}', 'приховано: {0}': 'hidden: {0}',
+  'Хвилі Елліотта': 'Elliott Waves', 'імпульс 1–5 і корекція A-B-C': '1–5 impulse and A-B-C correction', 'Хвилі': 'Waves', 'немає рахунку': 'no count', 'Лінії між хвилями': 'Lines between waves', 'Ціль і злам рахунку': 'Target and invalidation', 'Ступінь {0}': 'Degree {0}', 'ціль': 'target', 'злам': 'invalid', 'завершено': 'complete',
+  'Торкнись рядка, щоб лишити саме його': 'Tap a row to see it alone', 'Торкнись ще раз, щоб показати всі': 'Tap it again to show all',
   // таймфрейми й час
   'Таймфрейм': 'Interval', 'Хвилини': 'Minutes', 'Години': 'Hours', 'Дні': 'Days', 'Свої': 'Custom', 'Свій інтервал': 'Custom interval', 'Одиниця': 'Unit', 'Додати': 'Add', 'Прибрати {0}': 'Remove {0}', 'Від 1 до {0} {1}': 'From 1 to {0} {1}',
   'с': 's', 'хв': 'm', 'г': 'h', 'Д': 'D', 'Т': 'W', 'М': 'M', 'Р': 'Y', 'хвилин': 'minutes', 'годин': 'hours', 'днів': 'days', 'тижнів': 'weeks', 'місяців': 'months',

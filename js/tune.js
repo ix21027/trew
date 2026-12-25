@@ -1,8 +1,8 @@
-// Віконце налаштувань трендових і автофібоначчі: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
+// Віконце налаштувань трендових, автофібоначчі й хвиль: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
 import { tr, locale } from './i18n.js';
-import { tfOf } from './data.js';
-import { h, segmented, stepper, toggle, floating, COLORS } from './ui.js';
-import { tuned, turn, gridsOf, levelsOf, shownLevels, TYPES, GAPS, BACK, MEET_TFS } from './auto.js';
+import { tfOf, allTfs } from './data.js';
+import { h, btn, segmented, stepper, toggle, floating, COLORS } from './ui.js';
+import { tuned, turn, gridsOf, levelsOf, shownLevels, slot, repaint, hide, TYPES, GAPS, BACK, MEET_TFS } from './auto.js';
 import * as C from './chart.js';
 
 const DIRS = [[0, tr('Усі')], [1, tr('Ріст')], [-1, tr('Спад')]], COUNT = Array.from({ length: 9 }, (_, i) => i + 1);
@@ -12,22 +12,28 @@ const pct = (p, now) => `${p >= now ? '+' : '−'}${Math.abs((p / now - 1) * 100
 const day = ts => { const d = new Date(ts); return [d.getUTCDate(), new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short' }).format(ts).replace('.', '').slice(0, 4), String(d.getUTCFullYear()).slice(2)].join('\u00a0'); };
 
 let win = null, show = null; // відкрите віконце і перемикач його вкладок
-/** ind — стан індикаторів застосунку, apply — зберегти його й перемалювати; tab — GRID чи TREND; place, onplace — де стояло віконце. */
+/** ind — стан індикаторів застосунку, apply — зберегти його й перемалювати; tab — GRID, TREND чи WAVE; place, onplace — де стояло віконце. */
 export function openTune(tab, { ind, apply, place, onplace }) {
   if (win) return show(tab);
   const body = h('div'), tabs = h('div.seg', { role: 'tablist' });
-  let live = null; // список того, що зараз на графіку
-  const opt = () => tuned(ind.opt), set = (part, patch) => { const o = opt(); ind.opt = { ...o, [part]: { ...o[part], ...patch } }; apply(); };
-  const power = (id, name) => toggle(name, !!ind[id], on => { turn(ind, id, on); apply(); was = state(); });
-  /** Колір: дотик по зразку відкриває палітру під рядком. */
-  const paint = (name, part, keys) => {
+  let live = []; // списки того, що зараз на графіку: { box, get → рядки, put(box, рядки) }; null замість рядків — рахунок ще в дорозі, лишаємо старі
+  const opt = () => tuned(ind.opt), set = (part, patch) => { const o = opt(); ind.opt = { ...o, [part]: { ...o[part], ...patch } }; apply(); setTimeout(refresh, 60); };
+  const power = (id, name) => toggle(name, !!ind[id], on => { turn(ind, id, on); apply(); was = state(); refresh(); });
+  /** Кольори: дотик по зразку відкриває палітру під рядком. keys — [ключ, назва], get(ключ) — теперішній колір, put(ключ, колір) — новий. */
+  const paint = (name, keys, get, put) => {
     const pal = h('div.sw', { role: 'group', hidden: true }), dots = keys.map(([k, title]) => h('button.dot', { type: 'button', title, 'aria-label': title, onclick: () => pick(k) }, h('i')));
     let now = null;
-    const fill = () => { const o = opt()[part]; dots.forEach((d, i) => { d.firstChild.style.background = o[keys[i][0]]; d.setAttribute('aria-expanded', String(now === keys[i][0])); }); pal.replaceChildren(...(now ? COLORS.map(c => h('button' + (c === o[now] ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { set(part, { [now]: c }); fill(); } })) : [])); };
-    const pick = k => { now = now === k ? null : k; pal.hidden = !now; fill(); if (now) pal.scrollIntoView({ block: 'nearest' }); };
+    const fill = () => {
+      dots.forEach((d, i) => { d.firstChild.style.background = get(keys[i][0]); d.setAttribute('aria-expanded', String(now === keys[i][0])); });
+      pal.replaceChildren(...(now === null ? [] : COLORS.map(c => h('button' + (c === get(now) ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { put(now, c); fill(); } }))));
+    };
+    const pick = k => { now = now === k ? null : k; pal.hidden = now === null; fill(); if (now !== null) pal.scrollIntoView({ block: 'nearest' }); };
     fill();
     return [row(name, h('div.dots', {}, dots)), pal];
   };
+  /** Таймфрейми: «Авто» — як у графіка, інакше вибрані, хоч який відкрито. put(вибрані); останній — щойно доданий. */
+  const source = (now, put) => h('div.lvs', { role: 'group', 'aria-label': tr('Таймфрейм') }, h('button', { type: 'button', 'aria-pressed': String(!now.length), onclick: () => put([]) }, tr('Авто')),
+    [...new Set([...allTfs(), ...now.map(tfOf)])].sort((a, b) => a.ms - b.ms).map(t => h('button', { type: 'button', 'aria-pressed': String(now.includes(t.id)), onclick: () => put(now.includes(t.id) ? now.filter(x => x !== t.id) : [...now, t.id]) }, t.label)));
 
   const fib = () => {
     const o = opt().fib, again = patch => { set('fib', patch); draw(); };
@@ -48,12 +54,19 @@ export function openTune(tab, { ind, apply, place, onplace }) {
       const next = MEET_TFS.filter(x => (x === id) !== opt().fib.tfs.includes(x));
       if (next.length > 1) again({ tfs: next, min: Math.min(opt().fib.min, next.length) }); // збіг буває щонайменше з двох
     } }, tfOf(id).label)));
-    const color = h('div', { hidden: !o.one }, paint(tr('Колір'), 'fib', [['c', tr('Колір')]]));
+    // у кожної сітки свій колір: перший зразок — найновіша
+    const color = h('div', { hidden: !o.one }), dots = () => {
+      const { src } = opt().fib, most = gridsOf(ind.GRID), tfs = src.length ? src : [null];
+      color.replaceChildren(...tfs.flatMap((id, i) => paint(id && tfs.length > 1 ? tfOf(id).label : tr('Кольори'), COUNT.slice(0, most).map(n => [slot(i, n - 1, most), tr('Сітка {0}', n)]), k => opt().fib.cs[k], (k, c) => { set('fib', { cs: repaint(opt().fib.cs, k, c) }); refresh(); })));
+    };
+    dots();
+    if (o.show !== 'meet') live.push(rows.fib);
     return [
-      power('GRID', tr('Автофібоначчі')),
+      power('GRID', tr('Автофібоначчі')), o.show !== 'meet' && rows.fib.box,
       row(tr('Показати'), segmented([['grid', tr('Сітки')], ['meet', tr('Збіги')], ['both', tr('Разом')]], o.show, show => again({ show }), tr('Показати'))),
+      o.show !== 'meet' && [h('h3', {}, tr('Таймфрейм')), source(o.src, src => again({ src }))],
       row(tr('Тип'), type), chips,
-      row(tr('Останніх сіток'), stepper(COUNT, gridsOf(ind.GRID), n => { ind.GRID = [n]; apply(); was = state(); }, tr('Останніх сіток'))),
+      row(tr('Останніх сіток'), stepper(COUNT, gridsOf(ind.GRID), n => { ind.GRID = [n]; apply(); was = state(); dots(); }, tr('Останніх сіток'))),
       o.show !== 'grid' && [
         h('h3', {}, tr('Збіги таймфреймів')), tfs,
         row(tr('Щонайменше'), segmented([2, 3, 4].filter(n => n <= o.tfs.length).map(n => [n, String(n)]), o.min, min => set('fib', { min }), tr('Щонайменше'))),
@@ -63,7 +76,7 @@ export function openTune(tab, { ind, apply, place, onplace }) {
       o.show !== 'meet' && toggle(tr('Ціль −0.18…−0.27'), o.goal, goal => set('fib', { goal })),
       toggle(tr('Підписи'), o.tag, tag => set('fib', { tag })),
       toggle(tr('Один колір'), o.one, one => { set('fib', { one }); color.hidden = !one; }), color,
-      o.show !== 'grid' && (live = h('div.now')),
+      o.show !== 'grid' && list(),
     ];
   };
   const trend = () => {
@@ -77,10 +90,37 @@ export function openTune(tab, { ind, apply, place, onplace }) {
       row(tr('Історія'), stepper(BACK, o.back, back => put({ back }), tr('Історія'), m => (!m ? tr('уся') : m % 12 ? tr('{0} міс', m) : tr('{0} р', m / 12)))),
       toggle(tr('Ціна на шкалі'), o.tag, tag => put({ tag })),
       row(tr('Товщина'), segmented([1, 2, 3].map(n => [n, String(n)]), o.w, w => put({ w }), tr('Товщина'))),
-      ...paint(tr('Кольори'), 'trend', [['up', tr('Ріст')], ['dn', tr('Спад')]]),
-      live = h('div.now'),
+      ...paint(tr('Кольори'), [['up', tr('Ріст')], ['dn', tr('Спад')]], k => opt().trend[k], (k, c) => put({ [k]: c })),
+      list(),
     ];
   };
+  const waves = () => {
+    const o = opt().wave, put = patch => set('wave', patch);
+    live.push(rows.wave);
+    return [
+      power('WAVE', tr('Хвилі Елліотта')), rows.wave.box,
+      h('h3', {}, tr('Таймфрейм')), source(o.src ? [o.src] : [], src => { put({ src: src.at(-1) ?? '' }); draw(); }),
+      toggle(tr('Лінії між хвилями'), o.line, line => put({ line })),
+      toggle(tr('Ціль і злам рахунку'), o.aim, aim => put({ aim })),
+      ...paint(tr('Кольори'), [0, 1, 2].map(k => [k, tr('Ступінь {0}', k + 1)]), k => opt().wave.cs[k], (k, c) => { put({ cs: repaint(opt().wave.cs, k, c) }); refresh(); }),
+    ];
+  };
+  const waveList = () => {
+    const { ws, wait } = C.autoNow('WAVE'), o = opt().wave, price = p => (p > 0 ? C.levelPrice(p) : '—');
+    return !ind.WAVE ? [] : !ws || wait ? null : ws.map(w => ({ key: String(w.deg), c: o.cs[w.deg], text: C.waveName(w), note: w.t ? [w.goal > 0 && `${tr('ціль')} ${price(w.goal)}`, `${tr('злам')} ${price(w.stop)}`].filter(Boolean).join(' · ') : tr('завершено'), off: o.off.includes(String(w.deg)) }));
+  };
+  const gridList = () => {
+    const { grids, late } = C.autoNow('GRID'), o = opt().fib;
+    return !ind.GRID ? [] : !grids || late ? null : grids.map(g => ({ key: g.key, c: o.one ? o.cs[g.slot] : g.d > 0 ? '#089981' : '#f23645', text: `${g.d > 0 ? '↑' : '↓'} ${C.levelPrice(g.from)} → ${C.levelPrice(g.to)}`, note: g.tf.label, off: o.off.includes(g.key) }));
+  };
+  /** Список того, що на графіку: око ховає одне, дотик по рядку лишає саме його, а ще один — повертає всі. */
+  const eyes = part => (box, items) => {
+    const all = items.map(x => x.key), pick = (key, only) => { set(part, { off: hide(opt()[part].off, all, key, only) }); refresh(); }, seen = items.filter(x => !x.off).length;
+    box.replaceChildren(...(items.length ? [h('h3', {}, items.length < 2 ? tr('Зараз') : seen === 1 ? tr('Торкнись ще раз, щоб показати всі') : tr('Торкнись рядка, щоб лишити саме його'))] : []), ...items.map(x => h('div' + (x.off ? '.off' : ''), {},
+      h('button', { type: 'button', 'aria-pressed': String(!x.off), onclick: () => pick(x.key, true) }, h('i', { style: `background:${x.c}` }), h('b', {}, x.text), h('small', {}, x.note)),
+      btn(x.off ? 'eyeoff' : 'eye', x.off ? tr('Показати') : tr('Сховати'), () => pick(x.key)))));
+  };
+  const rows = { fib: { box: h('div.now.fibs'), get: gridList, put: eyes('fib'), above: true }, wave: { box: h('div.now.fibs'), get: waveList, put: eyes('wave'), above: true } };
   /** Рядки списку: напрям, ціна, відстань і звідки взялось. */
   const now = () => {
     const r = C.autoNow(tab), o = opt().trend, price = r.price;
@@ -89,21 +129,28 @@ export function openTune(tab, { ind, apply, place, onplace }) {
       : (r.zones ?? []).map(z => ({ p: z.p, c: C.MEET, sign: `×${z.n}`, text: z.tfs.map(t => `${t.label} ${[...new Set(z.of.filter(x => x.tf === t).map(x => String(x.v).replace('-', '−')))].join('/')}`).join(' · ') }));
     return items.sort((a, b) => b.p - a.p).map(x => ({ ...x, price: C.levelPrice(x.p), far: pct(x.p, price) }));
   };
-  let seen = '', was = '';
-  const state = () => JSON.stringify([ind.GRID, ind.TREND]);
+  const list = () => {
+    const box = h('div.now');
+    live.push({ box, get: now, put: (box, items) => box.replaceChildren(...(items.length ? [h('h3', {}, tr('Зараз'))] : []), ...items.map(x => h('div', {}, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.sign} ${x.price}`), h('span', {}, x.far), h('small', {}, x.text)))) });
+    return box;
+  };
+  let was = '';
+  const state = () => JSON.stringify([ind.GRID, ind.TREND, ind.WAVE]);
   const refresh = () => {
     if (was !== state()) return draw(); // вимкнули чи ввімкнули в списку індикаторів
-    if (!live) return;
-    const items = now(), key = JSON.stringify(items);
-    if (key === seen) return;
-    seen = key;
-    live.replaceChildren(...(items.length ? [h('h3', {}, tr('Зараз'))] : []), ...items.map(x => h('div', {}, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.sign} ${x.price}`), h('span', {}, x.far), h('small', {}, x.text))));
+    for (const l of live) {
+      const items = l.get(), key = JSON.stringify(items);
+      if (!items || key === l.seen) continue;
+      const was = l.box.offsetHeight;
+      l.seen = key; l.put(l.box, items);
+      if (was && l.above) body.parentElement.scrollTop += l.box.offsetHeight - was; // список над кнопками виріс чи скоротився, а кнопка лишається під пальцем
+    }
   };
   const draw = () => {
     const y = body.parentElement?.scrollTop ?? 0;
-    live = null; seen = ''; was = state();
-    tabs.replaceChildren(...[['TREND', tr('Трендові')], ['GRID', tr('Автофіб')]].map(([k, name]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
-    body.replaceChildren(...(tab === 'GRID' ? fib() : trend()).flat().filter(Boolean));
+    live = []; was = state();
+    tabs.replaceChildren(...[['TREND', tr('Трендові')], ['GRID', tr('Автофіб')], ['WAVE', tr('Хвилі')]].map(([k, name]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
+    body.replaceChildren(...(tab === 'GRID' ? fib() : tab === 'WAVE' ? waves() : trend()).flat().filter(Boolean));
     if (body.parentElement) body.parentElement.scrollTop = y;
     refresh();
   };

@@ -258,7 +258,7 @@ function tfSheet() {
 }
 
 const applyInd = () => { save('ind', ind); C.setIndicators(ind); };
-/** Віконце налаштувань трендових і автофібоначчі. Відкрите зі списку — індикатор одразу на графіку. */
+/** Віконце налаштувань трендових, автофібоначчі й хвиль. Відкрите зі списку — індикатор одразу на графіку. */
 function tune(id) {
   if (!ind[id]) { turn(ind, id, true); applyInd(); }
   openTune(id, { ind, apply: applyInd, place: Array.isArray(view.win) && view.win.every(Number.isFinite) ? view.win : null, onplace: at => { view.win = at; saveView(); } });

@@ -1,8 +1,8 @@
 // Оболонка працює без мережі; ціни бірж сюди ніколи не кешуються.
 // VERSION проставляє release.sh за вмістом файлів.
-const VERSION = '2c05505c39';
+const VERSION = '46064c0215';
 const SHELL = ['./', './app.css', './manifest.webmanifest', './vendor/klinecharts.min.js', './icons/candles.svg', './icons/candles-192.png',
-  './js/app.js', './js/auto.js', './js/chart.js', './js/data.js', './js/draw.js', './js/grid.js', './js/hist.js', './js/i18n.js', './js/lists.js', './js/logos.js', './js/markets.js', './js/profile.js', './js/store.js', './js/tools.js', './js/trend.js', './js/tune.js', './js/ui.js'];
+  './js/app.js', './js/auto.js', './js/chart.js', './js/data.js', './js/draw.js', './js/grid.js', './js/hist.js', './js/i18n.js', './js/lists.js', './js/logos.js', './js/markets.js', './js/profile.js', './js/store.js', './js/tools.js', './js/trend.js', './js/tune.js', './js/ui.js', './js/wave.js'];
 const NAME = 'trew-' + VERSION;
 
 self.addEventListener('install', e => {

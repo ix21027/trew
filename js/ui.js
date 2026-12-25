@@ -20,6 +20,7 @@ const I = {
   unlock: '<rect x="7" y="12.5" width="14" height="10" rx="1.5"/><path d="M10 12.500V9a4 4 0 0 1 7.6-1.7"/>',
   gear: '<path d="M5 9h11M21 9h2M5 19h2M12 19h11"/><circle cx="18.5" cy="9" r="2.5"/><circle cx="9.5" cy="19" r="2.5"/>',
   eye: '<path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/>',
+  eyeoff: '<path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z" opacity=".55"/><path d="M6 22 22 6"/>',
   copy: '<rect x="10" y="10" width="12" height="12" rx="1.5"/><path d="M18 10V7.500A1.5 1.5 0 0 0 16.5 6h-9A1.5 1.5 0 0 0 6 7.500v9A1.5 1.5 0 0 0 7.5 18H10"/>',
   drag: '<path d="M6 10.500h16M6 17.500h16"/>',
   minus: '<circle cx="14" cy="14" r="9" fill="#f23645" stroke="none"/><path d="M10 14h8" stroke="#fff" stroke-width="2"/>',
