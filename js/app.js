@@ -268,7 +268,7 @@ function indSheet() {
     const c = h('input', { type: 'checkbox', role: 'switch', 'aria-label': d.name });
     c.checked = !!ind[id];
     c.addEventListener('change', () => { ind[id] = c.checked ? (p ? p.value.split(/[,;\s]+/).map(Number) : true) : false; apply(); });
-    box.append(h('div.row.tog', {}, h('span', {}, d.name), h('span.sp'), p, c));
+    box.append(h('div.row.tog', {}, h('span', {}, d.name, d.note && [h('br'), h('small', {}, d.note)]), h('span.sp'), p, c));
   }
   sheet(tr('Індикатори'), box);
 }

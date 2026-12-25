@@ -1,8 +1,8 @@
 // Оболонка працює без мережі; ціни бірж сюди ніколи не кешуються.
 // VERSION проставляє release.sh за вмістом файлів.
-const VERSION = 'aa697f9034';
+const VERSION = 'e9e672f890';
 const SHELL = ['./', './app.css', './manifest.webmanifest', './vendor/klinecharts.min.js', './icons/candles.svg', './icons/candles-192.png',
-  './js/app.js', './js/chart.js', './js/data.js', './js/draw.js', './js/i18n.js', './js/lists.js', './js/logos.js', './js/markets.js', './js/profile.js', './js/store.js', './js/tools.js', './js/ui.js'];
+  './js/app.js', './js/chart.js', './js/data.js', './js/draw.js', './js/grid.js', './js/i18n.js', './js/lists.js', './js/logos.js', './js/markets.js', './js/profile.js', './js/store.js', './js/tools.js', './js/ui.js'];
 const NAME = 'trew-' + VERSION;
 
 self.addEventListener('install', e => {

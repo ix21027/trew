@@ -42,7 +42,7 @@ const EN = {
   'Символ': 'Symbol', 'Скасувати дію': 'Undo', 'Повернути дію': 'Redo', 'Ще': 'More', 'Автоматична шкала': 'Auto scale', 'А': 'A', 'Додати у список': 'Add to watchlist',
   'Вигляд': 'Style', 'Свічки': 'Candles', 'Порожні': 'Hollow', 'Бари': 'Bars', 'Логарифмічна шкала': 'Logarithmic scale', 'Інвертувати графік': 'Invert scale', 'High і Low на шкалі': 'High and Low on the scale', 'MA на шкалі': 'MA on the scale',
   'Індикатори': 'Indicators', 'Параметри через кому': 'Values separated by commas', '{0}: параметри': '{0}: values', 'До {0} цілих чисел через кому': 'Up to {0} whole numbers separated by commas', 'Потрібно чисел: {0}': 'Numbers needed: {0}',
-  'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Стохастик': 'Stochastic',
+  'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Автофібоначчі': 'Auto Fibonacci', 'скільки останніх сіток': 'number of latest grids', 'немає чинних сіток': 'no active grids', 'Стохастик': 'Stochastic',
   'В': 'O', 'Мкс': 'H', 'Мін': 'L', 'З': 'C',
   // таймфрейми й час
   'Таймфрейм': 'Interval', 'Хвилини': 'Minutes', 'Години': 'Hours', 'Дні': 'Days', 'Свої': 'Custom', 'Свій інтервал': 'Custom interval', 'Одиниця': 'Unit', 'Додати': 'Add', 'Прибрати {0}': 'Remove {0}', 'Від 1 до {0} {1}': 'From 1 to {0} {1}',

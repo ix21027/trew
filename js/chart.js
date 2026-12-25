@@ -1,6 +1,7 @@
 // Графік: тема, індикатори, завантаження свічок і живе оновлення.
 import { fetchBars, subBars, onReconnect, barEnd, info, tfOf, FeedError } from './data.js';
 import { rgba } from './tools.js';
+import { liveGrids } from './grid.js';
 import { opens } from './markets.js';
 import { tr, locale } from './i18n.js';
 
@@ -52,6 +53,7 @@ export const INDS = {
   MA: { name: tr('Ковзна середня (MA)'), main: true, kl: 'MA', def: [50, 200], max: 5, colors: ['#2962ff', '#ff9800', '#9c27b0', '#00bcd4', '#e91e63'] },
   EMA: { name: tr('Експоненційна середня (EMA)'), main: true, kl: 'EMA', def: [25, 60, 120, 240], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
   BOLL: { name: tr('Смуги Боллінджера'), main: true, kl: 'BOLL', def: [20, 2], colors: ['#f23645', '#2962ff', '#089981'] },
+  GRID: { name: tr('Автофібоначчі'), note: tr('скільки останніх сіток'), main: true, kl: 'TGRID', def: [2] },
   RSI: { name: 'RSI', kl: 'TRSI', def: [14] },
   MACD: { name: 'MACD', kl: 'TMACD', def: [12, 26, 9] },
   STOCH: { name: tr('Стохастик'), kl: 'TSTOCH', def: [14, 1, 3] },
@@ -178,6 +180,81 @@ K.registerIndicator({
 K.registerIndicator({
   name: 'TATR', shortName: 'ATR', series: 'price', calcParams: [14], figures: [ln('v', '', 'atr')],
   calc: (d, { calcParams: [n] }) => rows(d.length, { v: rma(d.map((k, i) => (i ? Math.max(k.high - k.low, Math.abs(k.high - d[i - 1].close), Math.abs(k.low - d[i - 1].close)) : k.high - k.low)), n) }),
+});
+
+// Автофібоначчі: рівні найновіших сіток, які ще діють; параметр — скільки їх показати. На шкалу цін не впливає.
+const GRID = [[-0.618, '#2962ff'], [-0.27, '#ab47bc'], [-0.18, '#26a69a'], [0, '#787b86'], [0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [0.86, '#5c6bc0'], [1, '#787b86']];
+const GRID_KEY = [0, 1, -0.27, 0.618, 0.5, 0.382, -0.18, -0.618, 0.236, 0.786, 0.86]; // чий підпис важливіший, коли тісно
+/** Ціна рівня: шести значущих цифр досить, а підпис коротший. */
+const levelPrice = v => num(v, Math.min(chart.getSymbol()?.pricePrecision ?? 2, Math.max(0, 5 - Math.floor(Math.log10(Math.abs(v) || 1)))));
+/** Підписи на відстані gap один від одного, зрушені якнайменше. ys — бажані висоти за зростанням. */
+function spread(ys, gap) {
+  const heap = []; // купки впритул; sum — бажані висоти першого підпису з погляду кожного
+  for (const y of ys) {
+    heap.push({ n: 1, sum: y });
+    for (let i = heap.length - 1; i && heap[i].sum / heap[i].n < heap[i - 1].sum / heap[i - 1].n + heap[i - 1].n * gap; i--) {
+      const { n, sum } = heap.pop(), top = heap[i - 1];
+      top.sum += sum - n * top.n * gap; top.n += n;
+    }
+  }
+  return heap.flatMap(({ n, sum }) => Array.from({ length: n }, (_, i) => sum / n + i * gap));
+}
+K.registerIndicator({
+  name: 'TGRID', shortName: 'Fib', figures: [],
+  calc(list, { calcParams: [most] }) {
+    const n = list.length;
+    if (!n || !cur.tf) return [];
+    const closed = barEnd(list[n - 1].timestamp, cur.tf) > Date.now() ? n - 1 : n;
+    return [liveGrids(list, closed, most, GRID[0][0])];
+  },
+  createTooltipDataSource: ({ indicator: { result: [grids = []] } }) => ({
+    name: 'Fib', calcParamsText: '', features: [],
+    // імпульс найновішої сітки: від 100 % до 0 %
+    legends: grids.slice(0, 1).map(g => ({ title: { text: g.d > 0 ? '↑ ' : '↓ ', color: tone(g.d > 0) }, value: { text: `${levelPrice(g.from)} → ${levelPrice(g.to)}`, color: theme.muted } }))
+      .concat(grids.length ? [] : { title: '', value: { text: tr('немає чинних сіток'), color: theme.muted } }),
+  }),
+  draw({ ctx, indicator: { result: [grids = []] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
+    const X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), LINE = 13, up = scale.inv ? -1 : 1, top = w < 560 ? 46 : 7; // на телефоні рядок цін угорі доходить до підписів
+    ctx.save();
+    ctx.lineWidth = 1; ctx.font = `11px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const size = text => ctx.measureText(text).width;
+    const all = grids.flatMap((g, k) => GRID.map(([v, c]) => { const p = g.to + (g.from - g.to) * v; return { g, k, v, p, c: ink(c), x: Math.min(X(g.a), X(g.b)), y: Y(p), text: `${g.d > 0 ? '↑' : '↓'} ${v} ${levelPrice(p)}` }; }));
+    const left = w - 4 - Math.max(0, ...all.map(r => size(r.text))), rows = all.filter(r => r.x < left - 12); // коли графік прогорнуто назад, сітки ще може не бути
+    // спершу видимі рівні, від найважливішого; далі по одному найближчому вгорі й унизу, стрілка — рівень за краєм екрана
+    const rank = r => r.k * 100 + GRID_KEY.indexOf(r.v), beyond = (l, mark, y) => l.slice(0, 1).map(r => { const off = r.y < 7 || r.y > h - 7; return { ...r, y, edge: true, off, text: off ? `${mark} ${r.text}` : r.text }; });
+    const want = [
+      ...rows.filter(r => r.y >= top && r.y <= h - 7).sort((p, q) => rank(p) - rank(q)),
+      ...beyond(rows.filter(r => r.y < top).sort((p, q) => q.y - p.y), '▲', 8), ...beyond(rows.filter(r => r.y > h - 7).sort((p, q) => p.y - q.y), '▼', h - 8),
+    ];
+    let put = [];
+    for (const r of want) {
+      const next = [...put, r].sort((p, q) => p.y - q.y || up * (q.p - p.p) || p.k - q.k), at = spread(next.map(p => p.y), LINE);
+      if (at.every((y, i) => Math.abs(y - next[i].y) <= LINE + 2 && y >= (next[i].edge ? 7 : top) && y <= h - 7)) put = next.map((p, i) => ({ ...p, at: at[i] }));
+    }
+    const names = tagList(yAxis, h).filter(t => t.name); // High і Low стоять біля самої шкали, підпис рівня поступається їм місцем
+    for (const p of put) p.left = Math.min(left, w - 4 - size(p.text)) - Math.max(0, ...names.filter(t => Math.abs(t.at - p.at) < 15).map(t => size(t.name) + 12));
+    grids.forEach((g, k) => {
+      const own = rows.filter(r => r.k === k);
+      if (!own.length) return;
+      const [y0, y1] = [-0.18, -0.27].map(v => own.find(r => r.v === v).y), x = own[0].x;
+      ctx.fillStyle = rgba(ink('#ab47bc'), 0.14); // ціль руху: між −0.18 і −0.27
+      ctx.fillRect(x, Math.min(y0, y1), left - 3 - x, Math.abs(y1 - y0));
+      ctx.strokeStyle = ink('#787b86'); ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(X(g.a), Y(g.from)); ctx.lineTo(X(g.b), Y(g.to)); ctx.stroke();
+      ctx.setLineDash(k ? [5, 4] : []); // найновіша — суцільна
+      for (const r of own) {
+        const p = put.find(p => p.k === k && p.v === r.v && !p.off), end = p?.left ?? left;
+        ctx.strokeStyle = r.c; ctx.beginPath(); ctx.moveTo(x, r.y); ctx.lineTo(Math.max(x, end - 12), r.y);
+        ctx.lineTo(end - 3, p?.at ?? r.y); ctx.stroke();
+      }
+    });
+    for (const p of put) {
+      ctx.fillStyle = rgba(theme.bg, 0.8); ctx.fillRect(p.left - 2, p.at - 6.5, size(p.text) + 4, 13);
+      ctx.fillStyle = p.c; ctx.fillText(p.text, p.left, p.at + 0.5);
+    }
+    ctx.restore();
+    return true;
+  },
 });
 
 // ---------------------------------------------------------- мітки на шкалі
@@ -337,6 +414,8 @@ function formatDate({ timestamp: ts, template, type }) {
 }
 
 const BAR = 7, LIMIT = { min: 1, max: 60 }; // звична ширина свічки та її межі
+const ROOM = 56, ROOM_GRID = 112; // вільне місце праворуч від останньої свічки; з автофібоначчі там стоять підписи рівнів
+let room;
 const GAP = [0.18, 0.2]; // вільне місце над свічками й під ними: унизу стоїть обсяг
 /** Подвійний дотик по шкалі часу повертає звичний масштаб і останню свічку, як у TradingView. Для шкали ціни це вміє бібліотека. */
 function timeAxisTaps(el) {
@@ -358,7 +437,7 @@ export function create(el, h) {
   chart = K.init(el, { locale: 'uk', formatter: { formatDate, formatExtendText: countdown, formatBigNumber: v => big(+v) }, layout: { barSpaceLimit: LIMIT, yAxis: { gap: { top: GAP[0], bottom: GAP[1] } } } });
   chart.setBarSpace(BAR);
   timeAxisTaps(el);
-  chart.setOffsetRightDistance(56);
+  chart.setOffsetRightDistance(room = ROOM);
   chart.setDataLoader({
     async getBars({ type, timestamp, callback }) {
       if (quiet) return;
@@ -589,6 +668,8 @@ export function setScale(o) {
 let shown = null;
 export function setIndicators(state) {
   shown = state;
+  const wide = state.GRID ? ROOM_GRID : ROOM;
+  if (wide !== room) chart.setOffsetRightDistance(room = wide);
   for (const [id, def] of Object.entries(INDS)) {
     const want = state[id], iid = 'i_' + id, paneId = def.main ? PANE : 'p_' + id;
     const have = chart.getIndicators({ id: iid }).length > 0;
