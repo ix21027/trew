@@ -174,12 +174,12 @@ async function btGet(sym, step, limit, end) {
 const decs = s => { const m = /\.(\d*?)0*$/.exec(s); return m ? m[1].length : 0; };
 const mk = (t, o, h, l, c, v) => ({ timestamp: +t, open: +o, high: +h, low: +l, close: +c, volume: +v });
 
-/** Свічки за зростанням часу; `end` — лише старші за цей час. */
+/** Свічки за зростанням часу; `end` — лише старші за цей час, `aside` — не для відкритого графіка. */
 export const fetchBars = (id, t, opt) => { const tf = feedTf(id, t); return tf.base ? fetchGlued(id, tf, opt) : fetchNative(id, tf, opt); };
 
 let tail = null; // малі свічки, з яких зараз складається остання велика
 const tailKey = (id, tf) => id + '|' + tf.id;
-async function fetchGlued(id, tf, { end = null, limit = 1000 } = {}) {
+async function fetchGlued(id, tf, { end = null, limit = 1000, aside = false } = {}) {
   const b = tf.base, P = EX[info(id).ex].fam === 'ok' ? 300 : 1000, want = (Math.min(limit, 500) + 1) * tf.n, size = Math.min(P, want);
   const pages = b.ms > DAY ? 1 : Math.min(8, Math.ceil(want / P));
   const top = end ?? (Math.floor(Date.now() / b.ms) + 1) * b.ms;
@@ -195,7 +195,7 @@ async function fetchGlued(id, tf, { end = null, limit = 1000 } = {}) {
   }
   const small = [...all.values()].sort((x, y) => x.timestamp - y.timestamp), bars = glue(small, tf);
   if (more && bars.length > 1 && small[0].timestamp !== bars[0].timestamp) bars.shift(); // найстаріша ще неповна
-  if (!end && bars.length) { const at = bars.at(-1).timestamp; tail = { key: tailKey(id, tf), at, map: new Map(small.filter(k => k.timestamp >= at).map(k => [k.timestamp, k])) }; }
+  if (!end && !aside && bars.length) { const at = bars.at(-1).timestamp; tail = { key: tailKey(id, tf), at, map: new Map(small.filter(k => k.timestamp >= at).map(k => [k.timestamp, k])) }; }
   return { bars, prec, more };
 }
 

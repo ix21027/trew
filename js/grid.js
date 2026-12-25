@@ -41,14 +41,44 @@ export function legs(bars, step = 0) {
 /** Крок ціни — найменша різниця між закриттям і наступним відкриттям серед останніх свічок. За старими його не взяти: біржа могла його змінити. */
 const tick = bars => bars.slice(-50).reduce((m, b, i, a) => Math.min(m, (i && Math.abs(b.open - a[i - 1].close)) || m), Infinity);
 
-/** Найновіші сітки, які ще діють: ціна не вийшла за 100 % і не дійшла до останнього рівня last. closed — скільки свічок уже закрито. */
-export function liveGrids(bars, closed, most, last) {
-  const out = [], shut = bars.slice(0, closed), all = legs(shut, tick(shut));
+const memo = new WeakMap();
+/** Імпульси закритих свічок. Вони міняються раз на свічку, а питають про них щотику й одразу на кількох таймфреймах. */
+function done(bars, closed) {
+  const { open, high, low, close } = bars[closed - 1] ?? {}, key = [closed, open, high, low, close].join(), got = memo.get(bars);
+  if (got?.key === key) return got.all;
+  const shut = bars.slice(0, closed), all = legs(shut, tick(shut));
+  memo.set(bars, { key, all });
+  return all;
+}
+
+/**
+ * Найновіші сітки, які ще діють: ціна не вийшла за 100 % і не дійшла до останнього рівня last. closed — скільки свічок уже закрито.
+ * dir — лише сітки цього напряму (1 або −1), 0 — усі.
+ */
+export function liveGrids(bars, closed, most, last, dir = 0) {
+  const out = [], all = done(bars, closed);
   let hi = -Infinity, lo = Infinity, i = bars.length - 1;
   for (let k = all.length - 1; k >= 0 && out.length < most; k--) {
     const g = all[k], end = g.to + (g.from - g.to) * last;
     for (; i > g.b; i--) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
-    if (g.d > 0 ? lo >= g.from && hi < end : hi <= g.from && lo > end) out.push(g);
+    if ((!dir || g.d === dir) && (g.d > 0 ? lo >= g.from && hi < end : hi <= g.from && lo > end)) out.push(g);
   }
+  return out;
+}
+
+/**
+ * Збіги: де рівні щонайменше min різних таймфреймів лежать не далі ніж на частку gap один від одного.
+ * list — [{ p, tf, … }]. Спершу ті, де таймфреймів більше, далі — де рівнів більше, далі — вужчі; один рівень належить одному збігу.
+ */
+export function meets(list, gap, min) {
+  const s = [...list].sort((a, b) => a.p - b.p), all = [];
+  for (let i = 0, j = 0; i < s.length; i++) {
+    while (j + 1 < s.length && s[j + 1].p <= s[i].p * (1 + gap)) j++;
+    const n = new Set(s.slice(i, j + 1).map(x => x.tf)).size;
+    if (n >= min) all.push({ i, j, n });
+  }
+  all.sort((a, b) => b.n - a.n || b.j - b.i - (a.j - a.i) || s[a.j].p / s[a.i].p - s[b.j].p / s[b.i].p);
+  const out = [];
+  for (const { i, j, n } of all) if (out.every(o => j < o.i || i > o.j)) out.push({ i, j, n, lo: s[i].p, hi: s[j].p, of: s.slice(i, j + 1) });
   return out;
 }

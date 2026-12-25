@@ -53,13 +53,31 @@ b.ttl { line-height: 44px; }
 #bar { position: absolute; z-index: 4; inset: 0 0 auto; height: 2px; overflow: hidden; }
 #bar::after { content: ""; position: absolute; inset: 0; width: 35%; background: var(--accent); animation: run 1s infinite linear; }
 @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-#hint, #sel, .toast { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, .28); }
+#hint, #sel, .toast { position: absolute; z-index: 7; left: 50%; transform: translateX(-50%); display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, .28); }
 #hint { top: 8px; padding-left: 8px; gap: 8px; width: max-content; max-width: calc(100% - 16px); font-size: 13px; line-height: 1.25; }
 #hint > .i { color: var(--on-t); }
 #sel { bottom: 34px; max-width: calc(100% - 12px); }
 [data-m=weak], [data-m=strong] { color: var(--on-t); }
 [data-m=strong] { background: var(--on); }
 .dot i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--muted); }
+/* віконце над графіком */
+.win { position: absolute; z-index: 6; width: min(312px, calc(100% - 8px)); max-height: max(46%, min(250px, calc(100% - 8px))); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .35); font-size: 14px; overflow: hidden; outline: none; }
+.win header { display: flex; align-items: center; padding: 3px 0 3px 8px; flex: none; touch-action: none; cursor: grab; border-bottom: 1px solid var(--line); }
+.win header .ib { width: 40px; height: 40px; color: var(--muted); } .win header .i { width: 24px; height: 24px; }
+.win.fold header { border-bottom-color: transparent; } .win.fold .wb { display: none; } .win.fold .ib:first-of-type .i { transform: rotate(180deg); }
+.wb { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 0 10px; }
+.win .fl, .win .row { min-height: 42px; padding: 3px 12px; gap: 8px; } .win .fl { flex-wrap: nowrap; }
+.win h3 { margin: 10px 12px 4px; }
+.win .seg button { min-height: 34px; min-width: 36px; padding: 0 10px; font-size: 13px; }
+.win .step button { font-size: 19px; line-height: 1; padding: 0; } .step output { min-width: 46px; display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+.win select { font: inherit; font-size: 16px; color: inherit; height: 38px; max-width: 200px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.lvs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 6px; max-height: 118px; overflow-y: auto; }
+.lvs button { min-width: 40px; height: 32px; padding: 0 8px; border-radius: 8px; background: var(--hover); color: var(--muted); font-size: 13px; }
+.lvs [aria-pressed=true] { background: var(--on); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--c, var(--accent)); }
+.dots { display: flex; gap: 4px; } .win .dot { width: 40px; height: 38px; display: grid; place-items: center; border-radius: 8px; } .win .dot[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--accent); }
+.win .sw { padding: 0 8px 6px; gap: 0; } .win .sw > * { height: 36px; }
+.now > div { display: grid; grid-template-columns: 4px auto 1fr auto; align-items: center; gap: 8px; min-height: 30px; padding: 2px 12px; font-size: 13px; }
+.now i { width: 4px; height: 16px; border-radius: 2px; } .now span { color: var(--muted); font-size: 12px; } .now small { font-size: 11px; text-align: right; }
 #err { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg); }
 #err p { margin: 0; } #err div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 #err button:not(.main) { padding: 0 16px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }

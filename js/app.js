@@ -3,11 +3,13 @@ import { load, save, dump, parse, merge, contents, profiles, addProfile, renameP
 import { tr, lang, locale } from './i18n.js';
 import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
 import { TOOLS, DASH, rgba, useSets, setsOf } from './tools.js';
-import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet } from './ui.js';
+import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet, COLORS } from './ui.js';
 import * as C from './chart.js';
 import { MARKETS, nextOpen, offset } from './markets.js';
 import * as D from './draw.js';
 import * as L from './lists.js';
+import { openTune } from './tune.js';
+import { turn } from './auto.js';
 
 const $ = s => document.querySelector(s);
 const view = { id: 'bf:BTCUSDT', tf: '1h', type: 'candle_solid', log: false, inv: false, hl: true, ma: true, mk: true, tz: 'UTC', side: 'right', beside: 'sym', favTf: ['15m', '1h', '4h', '1D'], quick: 'fib', favs: ['fib'], accent: '', ...load('view', {}) };
@@ -93,7 +95,6 @@ const drawHooks = {
   askText: v => ask(tr('Текст'), v),
 };
 
-const COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#673ab7', '#9c27b0', '#e91e63', '#ffffff', '#b2b5be', '#787b86', '#434651', '#000000', '#80cbc4'];
 const sample = d => {
   const s = icon('hline');
   s.innerHTML = `<path d="M4 14h20" stroke-width="2" stroke-dasharray="${DASH[d].join(' ')}"/>`;
@@ -256,11 +257,16 @@ function tfSheet() {
   const s = sheet(tr('Таймфрейм'), [box, h('h3', {}, tr('Свій інтервал')), form], { tools: star });
 }
 
+const applyInd = () => { save('ind', ind); C.setIndicators(ind); };
+/** Віконце налаштувань трендових і автофібоначчі. Відкрите зі списку — індикатор одразу на графіку. */
+function tune(id) {
+  if (!ind[id]) { turn(ind, id, true); applyInd(); }
+  openTune(id, { ind, apply: applyInd, place: Array.isArray(view.win) && view.win.every(Number.isFinite) ? view.win : null, onplace: at => { view.win = at; saveView(); } });
+}
 function indSheet() {
-  const apply = () => { save('ind', ind); C.setIndicators(ind); };
-  const box = h('div');
+  const apply = applyInd, box = h('div');
   for (const [id, d] of Object.entries(C.INDS)) {
-    const p = d.def && h('input.par', { type: 'text', inputmode: 'text', 'aria-label': tr('{0}: параметри', d.name), title: tr('Параметри через кому') });
+    const p = !d.opt && d.def && h('input.par', { type: 'text', inputmode: 'text', 'aria-label': tr('{0}: параметри', d.name), title: tr('Параметри через кому') });
     if (p) {
       p.value = (Array.isArray(ind[id]) ? ind[id] : d.def).join(', ');
       p.addEventListener('change', () => {
@@ -272,10 +278,10 @@ function indSheet() {
     }
     const c = h('input', { type: 'checkbox', role: 'switch', 'aria-label': d.name });
     c.checked = !!ind[id];
-    c.addEventListener('change', () => { ind[id] = c.checked ? (p ? p.value.split(/[,;\s]+/).map(Number) : true) : false; apply(); });
-    box.append(h('div.row.tog', {}, h('span', {}, d.name, d.note && [h('br'), h('small', {}, d.note)]), h('span.sp'), p, c));
+    c.addEventListener('change', () => { if (d.opt) turn(ind, id, c.checked); else ind[id] = c.checked ? (p ? p.value.split(/[,;\s]+/).map(Number) : true) : false; apply(); });
+    box.append(h('div.row.tog', {}, h('span', {}, d.name, d.note && [h('br'), h('small', {}, d.note)]), h('span.sp'), p, d.opt && btn('gear', tr('{0}: налаштування', d.name), () => { s.shut(); tune(id); }), c));
   }
-  sheet(tr('Індикатори'), box);
+  const s = sheet(tr('Індикатори'), box);
 }
 
 /** Підпис поясу в кутку осей: на денних і довших свічках час завжди UTC. */

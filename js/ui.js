@@ -73,6 +73,8 @@ export function h(tag, props, ...kids) {
   return el;
 }
 
+export const COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#673ab7', '#9c27b0', '#e91e63', '#ffffff', '#b2b5be', '#787b86', '#434651', '#000000', '#80cbc4'];
+
 export const btn = (ic, label, onclick, cls = '') => h('button.ib' + cls, { type: 'button', 'aria-label': label, title: label, onclick }, icon(ic));
 
 /** Шторка знизу; title — текст або готовий елемент. <dialog> сам закривається кнопкою «Назад» на Android і Esc. */
@@ -203,6 +205,54 @@ export function choose(title, opts) {
   });
 }
 
+/**
+ * Віконце над графіком: графік видно, і ним можна далі рухати. Тягнеться за заголовок, згортається до нього самого.
+ * place — де стояло минулого разу, [x, y]; onplace — запам’ятати нове місце.
+ */
+export function floating(host, label, head, body, { place, onplace, onClose } = {}) {
+  const el = h('section.win', { role: 'dialog', 'aria-label': label });
+  let at = place, s = null, eat = false;
+  const put = () => { // не далі за край, хоч би як повернули телефон
+    const W = host.clientWidth - el.offsetWidth, H = host.clientHeight - el.offsetHeight, [x, y] = at ?? [W / 2, H - 86]; // унизу посередині, над панеллю виділеної фігури
+    el.style.left = `${Math.max(0, Math.min(W - 4, Math.max(4, x)))}px`; el.style.top = `${Math.max(0, Math.min(H - 4, Math.max(4, y)))}px`;
+  };
+  const close = () => { drop(); size.disconnect(); el.remove(); onClose?.(); };
+  const fold = btn('down', tr('Згорнути'), () => {
+    const name = el.classList.toggle('fold') ? tr('Розгорнути') : tr('Згорнути');
+    fold.title = name; fold.setAttribute('aria-label', name); put();
+  });
+  const top = h('header', {}, head, h('span.sp'), fold, btn('close', tr('Закрити'), close));
+  el.append(top, h('div.wb', {}, body));
+  // тягнути можна й за кнопки заголовка: дотик стає перетягуванням після 6 px. Слухаємо вікно: швидка миша вилітає із заголовка раніше
+  const move = e => {
+    if (e.pointerId !== s?.id) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on && Math.hypot(dx, dy) < 6) return;
+    if (!s.on) { s.on = true; top.setPointerCapture(e.pointerId); }
+    at = [s.l + dx, s.t + dy]; put();
+  };
+  const end = e => {
+    if (e.pointerId !== s?.id) return;
+    if (s.on) { eat = true; at = [el.offsetLeft, el.offsetTop]; onplace?.(at); }
+    drop();
+  };
+  const ears = [['pointermove', move], ['pointerup', end], ['pointercancel', end]], drop = () => { s = null; for (const [n, f] of ears) removeEventListener(n, f); };
+  top.addEventListener('pointerdown', e => {
+    eat = false;
+    if (e.button) return;
+    s = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop, id: e.pointerId, on: false };
+    for (const [n, f] of ears) addEventListener(n, f);
+  });
+  top.addEventListener('touchmove', e => e.preventDefault(), { passive: false }); // інакше Chrome вважає кінець перетягування гортанням і ковтає дотик одразу після нього
+  top.addEventListener('click', e => { if (eat) { eat = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  const size = new ResizeObserver(put);
+  host.append(el); put(); size.observe(host); size.observe(el);
+  el.tabIndex = -1; el.focus({ preventScroll: true });
+  el.shut = close;
+  return el;
+}
+
 let tt;
 export function toast(text, action, fn) {
   document.querySelector('.toast')?.remove();
@@ -218,6 +268,17 @@ export const segmented = (opts, val, onpick, label) => {
   const paint = v => box.replaceChildren(...opts.map(([k, t]) => h('button' + (k === v ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === v), onclick: () => { paint(k); onpick(k); } }, t)));
   paint(val);
   return box;
+};
+
+/** Значення з ряду opts кнопками «менше» й «більше»; name — як його показати. */
+export const stepper = (opts, val, onpick, label, name = String) => {
+  let i = Math.max(0, opts.indexOf(val));
+  const out = h('output');
+  const step = (d, sign, say) => h('button', { type: 'button', 'aria-label': `${label}: ${say}`, onclick: () => { i += d; paint(); onpick(opts[i]); } }, sign);
+  const less = step(-1, '−', tr('Менше')), more = step(1, '+', tr('Більше'));
+  const paint = () => { out.textContent = name(opts[i]); less.disabled = !i; more.disabled = i === opts.length - 1; };
+  paint();
+  return h('div.seg.step', { role: 'group', 'aria-label': label }, less, out, more);
 };
 
 export const toggle = (label, on, onchange) => {

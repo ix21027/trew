@@ -42,8 +42,13 @@ const EN = {
   'Символ': 'Symbol', 'Скасувати дію': 'Undo', 'Повернути дію': 'Redo', 'Ще': 'More', 'Автоматична шкала': 'Auto scale', 'А': 'A', 'Додати у список': 'Add to watchlist',
   'Вигляд': 'Style', 'Свічки': 'Candles', 'Порожні': 'Hollow', 'Бари': 'Bars', 'Логарифмічна шкала': 'Logarithmic scale', 'Інвертувати графік': 'Invert scale', 'High і Low на шкалі': 'High and Low on the scale', 'MA на шкалі': 'MA on the scale',
   'Індикатори': 'Indicators', 'Параметри через кому': 'Values separated by commas', '{0}: параметри': '{0}: values', 'До {0} цілих чисел через кому': 'Up to {0} whole numbers separated by commas', 'Потрібно чисел: {0}': 'Numbers needed: {0}',
-  'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Автофібоначчі': 'Auto Fibonacci', 'скільки останніх сіток': 'number of latest grids', 'немає чинних сіток': 'no active grids', 'Стохастик': 'Stochastic',
+  'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Автофібоначчі': 'Auto Fibonacci', 'чинні сітки й збіги таймфреймів': 'active grids and timeframe confluence', 'немає чинних сіток': 'no active grids', 'Трендові лінії': 'Trend lines', 'лінії, до яких ціна ще може дійти': 'lines the price can still reach', 'немає ліній': 'no lines', 'немає збігів': 'no confluence', 'немає даних': 'no data', 'Стохастик': 'Stochastic',
   'В': 'O', 'Мкс': 'H', 'Мін': 'L', 'З': 'C',
+  // віконце трендових і автофібоначчі
+  'Згорнути': 'Collapse', 'Розгорнути': 'Expand', 'Менше': 'Less', 'Більше': 'More', 'Трендові': 'Trend lines', 'Автофіб': 'Auto Fib', 'Ріст': 'Up', 'Спад': 'Down', 'Напрям': 'Direction', 'Тип': 'Type', 'Скорочений': 'Short', 'Повний': 'Full',
+  'Таймфрейми': 'Intervals', 'Останніх сіток': 'Latest grids', 'Показати': 'Show', 'Жодного': 'None', 'Сітки': 'Grids', 'Збіги': 'Confluence', 'Збіг': 'Confluence', 'Разом': 'Both', 'Збіги таймфреймів': 'Timeframe confluence', 'Щонайменше': 'At least', 'Допуск': 'Tolerance',
+  'Ціль −0.18…−0.27': 'Target −0.18…−0.27', 'Підписи': 'Labels', 'Місячні': 'Monthly', 'Денні': 'Daily', 'Обидві': 'Both', 'З кожного боку ціни': 'Per side of the price', 'Минулий цикл': 'Previous cycle', 'Історія': 'History', 'уся': 'all', '{0} міс': '{0} mo', '{0} р': '{0} y',
+  'Ціна на шкалі': 'Price on the scale', 'Зараз': 'Now',
   // таймфрейми й час
   'Таймфрейм': 'Interval', 'Хвилини': 'Minutes', 'Години': 'Hours', 'Дні': 'Days', 'Свої': 'Custom', 'Свій інтервал': 'Custom interval', 'Одиниця': 'Unit', 'Додати': 'Add', 'Прибрати {0}': 'Remove {0}', 'Від 1 до {0} {1}': 'From 1 to {0} {1}',
   'с': 's', 'хв': 'm', 'г': 'h', 'Д': 'D', 'Т': 'W', 'М': 'M', 'Р': 'Y', 'хвилин': 'minutes', 'годин': 'hours', 'днів': 'days', 'тижнів': 'weeks', 'місяців': 'months',
