@@ -1,6 +1,6 @@
 // Малювання: приціл, магніт, ручки, збереження. Точки зберігаються як час + ціна.
 import { load, save } from './store.js';
-import { TOOLS, COARSE, defaults } from './tools.js';
+import { TOOLS, COARSE, defaults, useSets } from './tools.js';
 import { h } from './ui.js';
 import { ink, drawColor, cur, ends, onColor, inverted } from './chart.js';
 import { barEnd, tfOf, fetchRange } from './data.js';
@@ -178,7 +178,8 @@ function wipe() {
   for (const id of items.keys()) chart.removeOverlay({ id });
   items.clear();
 }
-const paint = d => chart.overrideOverlay({ id: d.id, points: toPoints(d), lock: locked(d), visible: !hidden || d.id === DRAFT });
+// extendData — щоразу новий об’єкт: зміни самого вигляду бібліотека не бачить і без нього чекала б наступного тику ціни.
+const paint = d => chart.overrideOverlay({ id: d.id, points: toPoints(d), lock: locked(d), visible: !hidden || d.id === DRAFT, extendData: {} });
 
 const okPoint = p => Number.isFinite(p?.t) && Number.isFinite(p?.v);
 const okItem = d => d && TOOLS[d.tool] && Array.isArray(d.pts) && d.pts.every(okPoint) && d.pts.length >= (TOOLS[d.tool].free ? 2 : TOOLS[d.tool].expand ? 3 : TOOLS[d.tool].n) && /^#[0-9a-f]{6}$/i.test(d.s?.c ?? '');
@@ -351,7 +352,8 @@ function stepBack() {
 }
 const styleFor = t => {
   const saved = load('styles', {})[t];
-  return structuredClone({ ...defaults(t), ...(TOOLS[t].color ? {} : { c: drawColor() }), ...saved });
+  const s = structuredClone({ ...defaults(t), ...(TOOLS[t].color ? {} : { c: drawColor() }), ...saved });
+  return TOOLS[t].sets ? { ...s, ...useSets(s) } : s; // збережений вигляд міг лишитись зі старими наборами
 };
 
 function moveTo(x, y) {

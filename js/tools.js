@@ -109,29 +109,35 @@ const HALF = [
   [0.333, '#ffa726'], [0.382, '#ff9800'], [0.414, '#d4a017'], [0.444, '#9ccc65'], [0.5, '#4caf50'], [0.55, '#26a69a'], [0.618, '#089981'], [0.666, '#00acc1'], [0.705, '#00bcd4'], [0.707, '#00bcd4'],
   [0.75, '#29b6f6'], [0.786, '#2196f3'], [0.886, '#2962ff'], [0.9, '#5c6bc0'], [0.95, '#7986cb'], [1, '#787b86'],
 ];
-/** Набори рівнів другої фіби: вмикаються окремо або разом, з розширенням до −1 — по обидва боки нуля. */
+const steps = n => Array.from({ length: n + 1 }, (_, i) => +(i / n).toFixed(3));
+/** Набори рівнів другої фіби: [назва, рівні від 0 до 1, рівні за нулем — якщо вони не такі самі]. 0 і 1 є в кожному. */
 const SETS = {
   main: [tr('Основні'), [0, ...HALF.map(([v]) => v)]],
-  classic: [tr('Класичні'), [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]],
-  round: [tr('Круглі'), [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9]],
-  extra: [tr('Популярні'), [0.272, 0.333, 0.666, 0.705, 0.707, 0.886]],
-  golden: [tr('Золотий переріз'), [0.09, 0.146, 0.18, 0.236, 0.382, 0.618, 0.854]],
-  custom: [tr('Кастомні'), [0.055, 0.086, 0.112, 0.114, 0.118, 0.125, 0.13, 0.144, 0.1618, 0.17, 0.176, 0.19, 0.214, 0.295, 0.309, 0.314, 0.34, 0.3618, 0.366, 0.372, 0.39, 0.414, 0.444, 0.55]],
-  more: [tr('Додаткові кастомні'), [0.025, 0.033, 0.0382, 0.044, 0.05, 0.065, 0.075, 0.095, 0.105, 0.135, 0.155, 0.175, 0.195, 0.225, 0.25, 0.285, 0.315, 0.345, 0.375, 0.425, 0.475, 0.525, 0.575, 0.625, 0.675, 0.725, 0.775, 0.825, 0.875, 0.925, 0.975]],
+  trade: [tr('Торгові'), [0, 0.236, 0.382, 0.5, 0.618, 0.786, 0.86, 1], [0.18, 0.27, 0.618]], // ті самі, що в автофібоначчі
+  std: [tr('Класичні'), [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1], [0.272, 0.618, 1]],
+  gold: [tr('Золотий переріз'), [0, 0.055, 0.09, 0.114, 0.146, 0.18, 0.214, 0.236, 0.382, 0.5, 0.618, 0.707, 0.764, 0.786, 0.854, 0.886, 0.91, 0.945, 1], [0.13, 0.236, 0.272, 0.382, 0.414, 0.5, 0.618, 0.764, 1]],
+  part: [tr('Частки'), [0, 0.125, 0.25, 0.333, 0.375, 0.5, 0.625, 0.666, 0.75, 0.875, 1]],
+  step5: [tr('Круглі'), steps(20)],
+  step25: [tr('Крок 0.025'), steps(40)],
+  own: [tr('Кастомні'), [0, 0.033, 0.0382, 0.044, 0.065, 0.086, 0.095, 0.105, 0.112, 0.118, 0.13, 0.135, 0.144, 0.155, 0.1618, 0.17, 0.176, 0.19, 0.195, 0.285, 0.295, 0.309, 0.314, 0.315, 0.34, 0.345, 0.3618, 0.366, 0.372, 0.39, 0.414, 0.444, 1]],
 };
-const setValues = s => new Set(Object.keys(SETS).filter(k => s.sets.includes(k)).flatMap(k => SETS[k][1]).flatMap(v => (v && s.neg ? [-v, v] : [v])));
+// перші набори, 24.12: фіби з ними лишаються як були, доки людина не торкнеться набору
+const OLD = { classic: 'std', round: 'step5', extra: 'gold', golden: 'gold', custom: 'own', more: 'own' };
+export const setsOf = s => [...new Set(s.sets.map(k => OLD[k] ?? k))];
+const KNOWN = new Set(Object.values(SETS).flatMap(([, a, b = a]) => [...a, ...b]));
+const setValues = s => new Set(s.sets.some(k => OLD[k]) ? s.lv.map(l => l.v).filter(v => KNOWN.has(Math.abs(v))) : s.sets.flatMap(k => { const [, a, b = a] = SETS[k]; return [...a, ...(s.neg ? b.filter(v => v).map(v => -v) : [])]; }));
 /** Колір — від найближчого рівня основного набору. */
 const tint = v => (v ? HALF.reduce((a, b) => (Math.abs(b[0] - Math.abs(v)) < Math.abs(a[0] - Math.abs(v)) ? b : a))[1] : '#787b86');
 /** Нові набори чи розширення до −1: міняється лише різниця, тож змінені й вимкнені руками рівні лишаються. */
-export function useSets(s, patch) {
-  const next = { sets: s.sets, neg: s.neg, ...patch }, old = setValues(s), want = setValues(next);
+export function useSets(s, patch = {}) {
+  const next = { sets: setsOf(s), neg: s.neg, ...patch }, old = setValues(s), want = setValues(next);
   const kept = s.lv.filter(l => !old.has(l.v) || want.has(l.v)).map(l => (want.has(l.v) && !old.has(l.v) ? { ...l, on: true } : l));
   const added = [...want].filter(v => !old.has(v) && !kept.some(l => l.v === v)).map(v => ({ v, c: tint(v), on: true }));
-  return { ...patch, lv: [...kept, ...added].sort((a, b) => a.v - b.v) };
+  return { ...next, lv: [...kept, ...added].sort((a, b) => a.v - b.v) };
 }
 
 const KEY = [0, 1, 0.618, 0.5, 0.382, -0.27, -0.61, 0.786, 1.618, 0.236, -0.18];
-const KEY2 = [0, 1, 0.618, 0.5, 0.382, 0.786, 0.236, 0.886, 0.272, 0.146, 0.705, 0.333, 0.18, 0.666, 0.086, 0.414, 0.55, 0.75, 0.118, 0.444, 0.214, 0.95, 0.055, 0.9, 0.707, 0.114, 0.25, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.15, 0.35, 0.45, 0.65, 0.85, 0.854, 0.09, 0.125, 0.309];
+const KEY2 = [0, 1, 0.618, 0.5, 0.382, 0.786, 0.236, 0.27, 0.86, 0.886, 0.272, 0.146, 0.705, 0.333, 0.18, 0.666, 0.086, 0.414, 0.55, 0.75, 0.118, 0.444, 0.214, 0.95, 0.055, 0.9, 0.707, 0.764, 0.854, 0.114, 0.13, 0.25, 0.125, 0.375, 0.625, 0.875, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.15, 0.35, 0.45, 0.65, 0.85, 0.05, 0.09, 0.91, 0.945, 0.309];
 
 /** Ціна рівня рахується з цін, а не з пікселів — тому вірна і на логарифмічній шкалі. */
 export function fibPrice(tool, pts, s, lv) {
@@ -267,7 +273,7 @@ function fib(c, m, e) {
   if (xl > xr) [xl, xr] = [xr, xl];
   if (xr - xl < 40) xr = xl + 40;
   const x0 = s.left ? 0 : xl, x1 = s.right ? e.w : xr;
-  const lv = s.lv.filter(l => l.on).map(l => { const v = fibPrice(m.tool, m.pts, s, l.v); return { ...l, c: e.ink(l.c), price: v, y: e.y(v) }; }).sort((a, b) => a.v - b.v);
+  const lv = s.lv.filter(l => l.on).map(l => { const v = fibPrice(m.tool, m.pts, s, l.v); return { ...l, c: e.ink(s.one ? s.c : l.c), price: v, y: e.y(v) }; }).sort((a, b) => a.v - b.v);
   const out = [];
   if (s.fill) for (let i = 1; i < lv.length; i++) out.push({
     type: 'rect', ignoreEvent: true, attrs: { x: x0, y: Math.min(lv[i].y, lv[i - 1].y), width: x1 - x0, height: Math.abs(lv[i].y - lv[i - 1].y) },
@@ -309,7 +315,7 @@ const FIB_OPTS = [['trend', tr('Лінія тренду')], ['right', tr('Про
 
 /**
  * cap — на лінії може бути напис; n — скільки точок ставить людина; fig — фігури. fixed — кольори задані змістом; plain — без вигляду лінії;
- * lv — набори рівнів для редактора; opts — перемикачі; def — початкові налаштування; range — пам’ятає таймфрейм точок.
+ * one — рівні можна малювати одним кольором; lv — набори рівнів для редактора; opts — перемикачі; def — початкові налаштування; range — пам’ятає таймфрейм точок.
  */
 export const TOOLS = {
   trend: { n: 2, name: tr('Лінія тренду'), g: tr('Лінії'), cap: true, fig: two(c => [c[0], c[1]]) },
@@ -334,9 +340,9 @@ export const TOOLS = {
     },
   },
   fork: { n: 3, name: tr('Вила Ендрюса'), g: tr('Лінії'), fill: true, cap: true, fig: fork },
-  fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l })), ...FIB_DEF }) },
-  fib2: { n: 2, name: tr('Фібоначчі −1…1'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, sets: SETS, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ fill: false, neg: true, ...useSets({ sets: [], neg: true, lv: [] }, { sets: ['main'] }), ...FIB_DEF }) },
-  fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l, on: l.on && l.v >= 0 })), ...FIB_DEF }) },
+  fib: { n: 2, name: tr('Корекція Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, one: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l })), ...FIB_DEF }) },
+  fib2: { n: 2, name: tr('Фібоначчі −1…1'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, one: true, sets: SETS, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ fill: false, neg: true, ...useSets({ sets: [], neg: true, lv: [] }, { sets: ['main'] }), ...FIB_DEF }) },
+  fibext: { n: 3, name: tr('Розширення Фібоначчі'), g: tr('Фібоначчі й Ганн'), fill: true, fig: fib, thin: true, one: true, lv: { lv: tr('Рівні') }, opts: FIB_OPTS, def: () => ({ lv: FIB.map(l => ({ ...l, on: l.on && l.v >= 0 })), ...FIB_DEF }) },
   gann: { n: 2, name: tr('Коробка Ганна'), g: tr('Фібоначчі й Ганн'), fill: true, fig: gann, thin: true, extra: CORNERS, lv: { lv: tr('Рівні ціни'), tl: tr('Рівні часу') }, opts: [['angles', tr('Кути')], ['rev', tr('Розвернути рівні')]], def: () => ({ lv: GANN.map(l => ({ ...l })), tl: GANN.map(l => ({ ...l })), angles: false, rev: false }) },
   vp: { n: 2, name: tr('Обсяг за ціною (POC)'), g: tr('Обсяг і вимір'), range: true, fig: vprofile, color: '#f23645', opts: [['dpoc', 'Developing POC'], ['ext', tr('Продовжити POC праворуч')], ['va', tr('Межі зони вартості')]], rows: [24, 50, 100], def: () => ({ rows: 24, dpoc: true, ext: false, va: false }) },
   vwap: { n: 1, name: tr('VWAP від точки'), g: tr('Обсяг і вимір'), onBar: true, fig: avwap },

@@ -2,7 +2,7 @@
 import { load, save, dump, parse, merge, contents, profiles, addProfile, renameProfile, removeProfile, useProfile, setFullHandler } from './store.js';
 import { tr, lang, locale } from './i18n.js';
 import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
-import { TOOLS, DASH, rgba, useSets } from './tools.js';
+import { TOOLS, DASH, rgba, useSets, setsOf } from './tools.js';
 import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet } from './ui.js';
 import * as C from './chart.js';
 import { MARKETS, nextOpen, offset } from './markets.js';
@@ -107,7 +107,7 @@ function selBar(d) {
   const w = h('button.ib', { type: 'button', 'aria-label': tr('Товщина'), title: tr('Товщина'), onclick: () => D.restyle({ w: (d.s.w % 4) + 1 }) }, h('b', {}, `${d.s.w}px`));
   const st = h('button.ib', { type: 'button', 'aria-label': tr('Вигляд лінії'), title: tr('Вигляд лінії'), onclick: () => D.restyle({ d: (d.s.d + 1) % 3 }) }, sample(d.s.d));
   el.replaceChildren(...[
-    !T.lv && !T.fixed && dot, !T.plain && w, d.tool !== 'text' && !T.plain && st, !T.plain && btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
+    (T.lv ? d.s.one : !T.fixed) && dot, !T.plain && w, d.tool !== 'text' && !T.plain && st, !T.plain && btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
     btn('copy', tr('Копія'), D.clone), btn(d.lock ? 'lock' : 'unlock', d.lock ? tr('Відкріпити') : tr('Закріпити'), D.toggleLock, d.lock ? '.on' : ''), btn('trash', tr('Видалити'), () => D.remove()),
   ].filter(Boolean));
 }
@@ -129,7 +129,7 @@ const levels = (d, key) => h('div.lv', {}, d.s[key].map((l, i) => {
     if (!/\d/.test(v.value)) v.focus();
   } }, '±');
   sign.addEventListener('mousedown', e => e.preventDefault()); // поле лишається у фокусі, клавіатура не стрибає
-  return h('div', {}, h('label', {}, c, h('i', { style: `background:${l.c}` })), v, sign);
+  return h('div', {}, h('label', {}, c, h('i', { style: `background:${d.s.one ? d.s.c : l.c}` })), v, sign);
 }));
 
 const PLACE = {
@@ -141,26 +141,27 @@ const PLACE_V = { // напис на вертикалі йде знизу вго
   ly: [PLACE.ly[0], [['top', tr('Ліворуч')], ['mid', tr('На лінії')], ['bot', tr('Праворуч')]]],
 };
 
-/** Набори рівнів: можна вмикати кілька разом, останній увімкнений не гасне. after — перемалювати редактор рівнів. */
+/** Набори рівнів: дотик лишає один набір, з «Кілька наборів разом» — додає чи прибирає; останній увімкнений не гасне. after — перемалювати редактор рівнів. */
 function setPick(d, after) {
   const box = h('div.grid.own.sets', { role: 'group', 'aria-label': tr('Набори рівнів') });
+  let many = setsOf(d.s).length > 1;
   const use = patch => {
     document.activeElement?.blur(); // недописане значення рівня спершу зберігається на своєму місці
     D.restyle(useSets(d.s, patch)); paint(); after();
   };
   const paint = () => box.replaceChildren(...Object.entries(TOOLS[d.tool].sets).map(([k, [name]]) => {
-    const on = d.s.sets.includes(k), rest = d.s.sets.filter(x => x !== k);
-    return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => { if (!on || rest.length) use({ sets: on ? rest : [...rest, k] }); } }, name);
+    const all = setsOf(d.s), on = all.includes(k), rest = all.filter(x => x !== k);
+    return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => use({ sets: !many ? [k] : !on ? [...rest, k] : rest.length ? rest : all }) }, name);
   }));
   paint();
-  return [h('h3', {}, tr('Набори рівнів')), box, toggle(tr('Розширення до −1'), d.s.neg, neg => use({ neg }))];
+  return [h('h3', {}, tr('Набори рівнів')), box, toggle(tr('Кілька наборів разом'), many, v => { many = v; }), toggle(tr('Розширення до −1'), d.s.neg, neg => use({ neg }))];
 }
 
 function styleSheet(d) {
   const T = TOOLS[d.tool], box = h('div.form'), edit = h('div');
   if (T.sets) box.append(...setPick(d, () => paintLv()));
   const swatches = h('div.sw', { role: 'group', 'aria-label': tr('Колір') });
-  const paintSw = () => swatches.replaceChildren(...COLORS.map(c => h('button' + (c === d.s.c ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { D.restyle({ c }); paintSw(); } })));
+  const paintSw = () => swatches.replaceChildren(...COLORS.map(c => h('button' + (c === d.s.c ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { D.restyle({ c }); paintSw(); if (T.one) paintLv(); } })));
   if (d.tool === 'text') {
     const t = h('input', { type: 'text', maxlength: '80', 'aria-label': tr('Текст') });
     t.value = d.s.text;
@@ -175,7 +176,11 @@ function styleSheet(d) {
     box.append(t);
   }
   if (d.s.lx) for (const [k, [name, opts]] of Object.entries(d.tool === 'vline' ? PLACE_V : PLACE)) box.append(h('div.fl', {}, h('span', {}, name), segmented(opts, d.s[k], v => D.restyle({ [k]: v }), name)));
-  if (!T.lv && !T.fixed) { paintSw(); box.append(swatches); }
+  if (T.one) { // замість кольорів рівнів — один, його й вибирають нижче
+    swatches.hidden = !d.s.one;
+    box.append(toggle(tr('Один колір'), !!d.s.one, one => { D.restyle({ one }); swatches.hidden = !one; paintLv(); }));
+  }
+  if (T.one || !T.lv && !T.fixed) { paintSw(); box.append(swatches); }
   box.append(h('div.fl', {}, h('span', {}, d.tool === 'text' ? tr('Розмір') : tr('Товщина')), segmented([1, 2, 3, 4].map(n => [n, String(n)]), d.s.w, w => D.restyle({ w }), tr('Товщина'))));
   if (d.tool !== 'text') box.append(h('div.fl', {}, h('span', {}, tr('Лінія')), segmented([[0, tr('Суцільна')], [1, tr('Штрих')], [2, tr('Крапки')]], d.s.d, v => D.restyle({ d: v }), tr('Лінія'))));
   if (T.fill) box.append(toggle(tr('Заливка'), !!d.s.fill, fill => D.restyle({ fill })));
