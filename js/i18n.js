@@ -54,6 +54,14 @@ const EN = {
   'Ціна на шкалі': 'Price on the scale', 'Зараз': 'Now', 'Авто': 'Auto', 'Сітка {0}': 'Grid {0}', 'приховано: {0}': 'hidden: {0}',
   'Можливе продовження': 'Possible continuation', 'до {0}': 'to {0}', 'поки нічим міряти наступні хвилі': 'nothing to measure the next waves by yet', 'Хвилі Елліотта': 'Elliott Waves', 'імпульс 1–5 і корекція A-B-C': '1–5 impulse and A-B-C correction', 'Хвилі': 'Waves', 'немає рахунку': 'no count', 'Лінії між хвилями': 'Lines between waves', 'Ціль і злам рахунку': 'Target and invalidation', 'Ступінь {0}': 'Degree {0}', 'ціль': 'target', 'злам': 'invalid', 'завершено': 'complete',
   'Зони дисбалансу': 'Imbalance zones', 'звідки почався різкий рух': 'where a sharp move started', 'Зони': 'Zones', 'Фіб': 'Fib', 'немає зон': 'no zones', 'Уже торкані': 'Already tested', 'Покупець': 'Buyer', 'Продавець': 'Seller', 'не торкана': 'untested', 'перший дотик': 'first test', 'торкана': 'tested',
+  'Другий графік поруч': 'Second chart side by side', 'Другий графік': 'Second chart',
+  'Технічні фігури': 'Chart patterns', 'трикутники, прапори, подвійні вершини': 'triangles, flags, double tops', 'Фігури|вкладка': 'Patterns', 'немає фігур': 'no patterns', 'і ще {0}': '+{0} more', 'пробій': 'break', 'складається': 'forming', 'пробита {0}': 'broke out {0}', 'Оцінка': 'Score',
+  'Де шукати': 'Where to look', 'Шукаю…': 'Looking…', 'Зараз чинних фігур нема': 'No active patterns right now', 'На графіку водночас': 'On the chart at once', 'Рівні на шкалі': 'Levels on the scale', 'В обидва боки': 'Either way',
+  'Оцінка — чіткість форми серед таких самих фігур, від 0 до 100. Це не ймовірність.': 'The score is how clean the shape is among patterns of its kind, 0 to 100. It is not a probability.',
+  'Клацни рядок, щоб побачити фігуру на її таймфреймі': 'Click a row to see the pattern on its interval', 'Торкнись рядка, щоб побачити фігуру на її таймфреймі': 'Tap a row to see the pattern on its interval',
+  'Висхідний трикутник': 'Ascending triangle', 'Низхідний трикутник': 'Descending triangle', 'Симетричний трикутник': 'Symmetrical triangle', 'Висхідний клин': 'Rising wedge', 'Низхідний клин': 'Falling wedge', 'Висхідний канал': 'Rising channel', 'Низхідний канал': 'Falling channel',
+  'Бичачий прапор': 'Bull flag', 'Ведмежий прапор': 'Bear flag', 'Бичачий вимпел': 'Bull pennant', 'Ведмежий вимпел': 'Bear pennant', 'Подвійна вершина': 'Double top', 'Подвійне дно': 'Double bottom', 'Потрійна вершина': 'Triple top', 'Потрійне дно': 'Triple bottom',
+  'Голова й плечі': 'Head and shoulders', 'Перевернуті голова й плечі': 'Inverse head and shoulders', 'Чашка з ручкою': 'Cup and handle', 'Перевернута чашка': 'Inverse cup and handle',
   'Торкнись рядка, щоб лишити саме його': 'Tap a row to see it alone', 'Торкнись ще раз, щоб показати всі': 'Tap it again to show all',
   'Клацни рядок, щоб лишити саме його': 'Click a row to see it alone', 'Клацни ще раз, щоб показати всі': 'Click it again to show all',
   'Дельта обсягу (CVD)': 'Volume delta (CVD)', 'покупки мінус продажі, лише Binance': 'buys minus sells, Binance only', 'лише на Binance': 'Binance only',
@@ -70,9 +78,9 @@ const EN = {
   'Усі': 'All', 'Binance ф’ючерси': 'Binance futures', 'Binance спот': 'Binance spot', 'Пошук': 'Search', 'Пошук символу': 'Symbol search', 'Завантажую символи…': 'Loading symbols…', 'Нічого не знайдено': 'Nothing found',
   'Біржі не відповідають. Перевір мережу й відкрий пошук ще раз.': 'The exchanges do not respond. Check the connection and open search again.', 'Закрити': 'Close',
 };
-/** tr('Точка {0} з {1}', 1, 2) */
+/** tr('Точка {0} з {1}', 1, 2). Після «|» — де стоїть напис: одне українське слово в різних місцях перекладають по-різному. */
 export const tr = (s, ...a) => {
-  const t = lang === 'en' ? EN[s] ?? s : s;
+  const t = lang === 'en' ? EN[s] ?? s : s.split('|')[0];
   return a.length ? t.replace(/\{(\d)\}/g, (m, i) => a[i]) : t;
 };
 export const keys = () => Object.keys(EN);

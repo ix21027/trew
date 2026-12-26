@@ -61,15 +61,16 @@ b.ttl { line-height: 44px; }
 [data-m=strong] { background: var(--on); }
 .dot i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--muted); }
 /* віконце над графіком */
-.win { position: absolute; z-index: 6; width: min(312px, calc(100% - 8px)); max-height: max(46%, min(250px, calc(100% - 8px))); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .35); font-size: 14px; overflow: hidden; outline: none; }
+.win { position: absolute; z-index: 6; width: min(340px, calc(100% - 8px)); max-height: max(46%, min(250px, calc(100% - 8px))); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .35); font-size: 14px; overflow: hidden; outline: none; }
 .win header { display: flex; align-items: center; padding: 3px 0 3px 8px; flex: none; touch-action: none; cursor: grab; border-bottom: 1px solid var(--line); }
-.win header .ib { width: 40px; height: 40px; color: var(--muted); } .win header .i { width: 24px; height: 24px; }
+.win header .ib { flex: none; width: 38px; height: 40px; color: var(--muted); } .win header .i { width: 24px; height: 24px; }
 .win.fold header { border-bottom-color: transparent; } .win.fold .wb { display: none; } .win.fold .ib:first-of-type .i { transform: rotate(180deg); }
 .wb { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 0 10px; }
 .win .fl, .win .row { min-height: 42px; padding: 3px 12px; gap: 8px; } .win .fl { flex-wrap: nowrap; }
-.win h3 { margin: 10px 12px 4px; }
+.win h3 { margin: 10px 12px 4px; } .win .who { margin: 8px 12px 0; font-weight: 600; }
 .win .seg button { min-height: 34px; min-width: 36px; padding: 0 10px; font-size: 13px; }
-.win header .seg button { padding: 0 8px; white-space: nowrap; }
+.win header .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; } .win header .seg button { flex: none; min-width: 0; padding: 0 6px; white-space: nowrap; }
+@media (max-width: 345px) { .win header .ib { width: 32px; } .win header .seg button { padding: 0 4px; font-size: 12px; } }
 .win .step button { font-size: 19px; line-height: 1; padding: 0; } .step output { min-width: 46px; display: grid; place-items: center; font-weight: 600; font-size: 13px; }
 .win select { font: inherit; font-size: 16px; color: inherit; height: 38px; max-width: 200px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .lvs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 6px; max-height: 118px; overflow-y: auto; }
@@ -82,6 +83,9 @@ b.ttl { line-height: 44px; }
 .fibs { max-height: 186px; overflow-y: auto; } .fibs > div { display: flex; gap: 0; padding: 0 4px 0 0; }
 .fibs button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: 8px; min-height: 38px; padding: 0 4px 0 12px; text-align: left; }
 .fibs .ib { width: 42px; height: 38px; color: var(--muted); } .fibs .ib .i { width: 22px; height: 22px; } .fibs .off button:first-child { opacity: .45; }
+.figs h3 { display: flex; justify-content: space-between; gap: 8px; } .figs h3 span { flex: none; } .figs p { margin: 6px 12px; color: var(--muted); font-size: 12px; }
+.figs button { display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: 0 8px; width: 100%; min-height: 44px; padding: 3px 12px; text-align: left; } .figs i { height: 30px; grid-row: span 2; } .figs b { font-size: 13px; } .figs output { font-size: 13px; font-weight: 600; }
+.figs small { grid-column: 2 / -1; text-align: left; } .figs [aria-pressed=true] { background: var(--on); }
 #err { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg); }
 #err p { margin: 0; } #err div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 #err button:not(.main) { padding: 0 16px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
@@ -229,6 +233,13 @@ h3 { margin: 14px 16px 8px; font-size: 12px; font-weight: 600; color: var(--mute
 /* десктоп: панель угорі, вибране смугою ліворуч, список праворуч, меню біля своїх кнопок */
 .desk #app { display: grid; grid-template: 'bar bar bar' auto 'rail chart list' minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
 .desk #view-chart { display: contents; }
+/* два графіки поруч: у другій половині — той самий застосунок без панелей; риска згори показує, з якою половиною працюють панелі */
+.two #app { grid-template: 'bar bar bar bar' auto 'rail chart mate list' minmax(0, 1fr) / auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+#mate { grid-area: mate; position: relative; border-left: 1px solid var(--line); background: var(--chart, var(--bg)); }
+#mate iframe { display: block; width: 100%; height: 100%; border: 0; visibility: hidden; } #mate.up iframe { visibility: visible; }
+#mate i { position: absolute; right: 0; bottom: 0; width: 62px; height: 30px; pointer-events: none; }
+.two #host.on::after, #mate.on::after { content: ""; position: absolute; z-index: 3; inset: 0 0 auto; height: 2px; background: var(--accent); pointer-events: none; }
+.pair #tools, .pair #lists { display: none; }
 .desk #host { grid-area: chart; } .desk #lists { grid-area: list; width: 300px; }
 .desk #tools { grid-area: bar; height: 46px; padding: 0 8px; gap: 2px; border: 0; border-bottom: 1px solid var(--line); }
 .desk #tools .ib { width: 38px; height: 36px; } .desk #tools .ib .i { width: 24px; height: 24px; }
@@ -243,6 +254,8 @@ h3 { margin: 14px 16px 8px; font-size: 12px; font-weight: 600; color: var(--mute
 .chip { width: 52px; height: 30px; border-radius: 8px; font-size: 11.5px; font-weight: 600; color: var(--muted); } .chip.on { background: var(--on); color: var(--on-t); }
 .tip { position: fixed; z-index: 30; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, .35); font-size: 13px; white-space: nowrap; }
 .tip .ib { width: 32px; height: 32px; margin-right: -10px; } .tip .ib .i { width: 21px; height: 21px; }
+#keys { position: fixed; z-index: 60; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100% - 24px)); padding: 14px 20px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); font-size: 14px; pointer-events: none; }
+#keys div:not(.row) { columns: 2; column-gap: 36px; margin-top: 6px; } #keys .row { min-height: 34px; padding: 0; break-inside: avoid; }
 kbd { font: inherit; font-size: 12px; color: var(--muted); padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; }
 .desk .pop { inset: auto; left: var(--x); top: var(--y); margin: 0; width: 400px; max-width: calc(100vw - 16px); max-height: var(--h); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
 .desk { --dock: 0px; } .desk .sheet::backdrop { background: rgba(0, 0, 0, .5); } .desk .pop::backdrop { background: none; } .desk .pop[open] { animation: pop .12s ease-out; } @keyframes pop { from { opacity: 0; } }

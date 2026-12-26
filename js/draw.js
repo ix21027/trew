@@ -194,6 +194,12 @@ export function open(symbolId) {
   on.change();
 }
 
+/** Ключ k змінили в іншій половині екрана чи вкладці: малюнки того самого символу беремо звідти, щоб не затерти своїми, магніт — теж. */
+export function sync(k) {
+  if (k === 'magnet') magnet = load(k, magnet);
+  if (k === 'd:' + key && !draft && JSON.stringify(load(k, [])) !== lastJson) open(key);
+}
+
 function travel(from, to) {
   if (!from.length) return;
   stop(); select(null); typing = null;
@@ -205,7 +211,7 @@ function travel(from, to) {
 }
 export const undo = () => (tool && draft ? stepBack() : travel(undoS, redoS));
 export const redo = () => travel(redoS, undoS);
-export const can = () => ({ undo: undoS.length > 0 || !!draft, redo: redoS.length > 0, count: list().length, hidden });
+export const can = () => ({ undo: undoS.length > 0 || !!draft, redo: redoS.length > 0, count: list().length, hidden, draft: !!draft });
 
 // ------------------------------------------------------------- виділення
 

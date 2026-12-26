@@ -1,8 +1,8 @@
 // Оболонка працює без мережі; ціни бірж сюди ніколи не кешуються.
 // VERSION проставляє release.sh за вмістом файлів.
-const VERSION = 'de42c350b0';
+const VERSION = '47d67c10bf';
 const SHELL = ['./', './app.css', './manifest.webmanifest', './vendor/klinecharts.min.js', './icons/candles.svg', './icons/candles-192.png',
-  './js/app.js', './js/auto.js', './js/chart.js', './js/data.js', './js/draw.js', './js/grid.js', './js/hist.js', './js/i18n.js', './js/lists.js', './js/logos.js', './js/markets.js', './js/oi.js', './js/profile.js', './js/store.js', './js/tools.js', './js/trend.js', './js/tune.js', './js/ui.js', './js/wave.js', './js/zone.js'];
+  './js/app.js', './js/auto.js', './js/chart.js', './js/data.js', './js/draw.js', './js/figure.js', './js/grid.js', './js/hist.js', './js/i18n.js', './js/lists.js', './js/logos.js', './js/markets.js', './js/oi.js', './js/profile.js', './js/store.js', './js/tools.js', './js/trend.js', './js/tune.js', './js/ui.js', './js/wave.js', './js/zone.js'];
 const NAME = 'trew-' + VERSION;
 
 self.addEventListener('install', e => {

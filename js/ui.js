@@ -3,11 +3,14 @@ import { tr } from './i18n.js';
 import { COARSE } from './tools.js';
 
 const wide = matchMedia('(min-width: 900px)');
+/** Друга половина розділеного екрана — той самий застосунок у вікні без панелей. PAIR — те, чим головна сторінка з ним ділиться; на самій головній null. */
+export const PAIR = frameElement?.trew ?? null;
 /** Десктоп — широке вікно, яким керують мишею. Телефон боком і планшет мають звичайну нижню панель. */
-export const desk = () => wide.matches && !COARSE;
+export const desk = () => !!PAIR || (wide.matches && !COARSE);
 
 const I = {
   list: '<path d="M5 7h18M5 14h18M5 21h12"/>',
+  two: '<rect x="4.5" y="7" width="19" height="14" rx="1.5"/><path d="M14 7v14"/>',
   plus: '<path d="M14 6v16M6 14h16"/>',
   check: '<path d="m6 14.5 5.5 5.5L22 8.5"/>',
   search: '<circle cx="12.5" cy="12.5" r="7"/><path d="m18 18 5.5 5.5"/>',

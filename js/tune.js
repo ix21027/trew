@@ -1,10 +1,10 @@
-// Віконце налаштувань трендових, автофібоначчі, хвиль і зон: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
+// Віконце налаштувань трендових, автофібоначчі, хвиль, зон і фігур: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
 import { tr, locale } from './i18n.js';
 import { tfOf, allTfs } from './data.js';
 import { h, btn, segmented, stepper, toggle, floating, COLORS } from './ui.js';
-import { tuned, turn, gridsOf, levelsOf, shownLevels, slot, repaint, hide, TYPES, GAPS, BACK, MEET_TFS } from './auto.js';
+import { tuned, turn, gridsOf, levelsOf, shownLevels, slot, repaint, hide, TYPES, GAPS, BACK, MEET_TFS, FIGURE_TFS } from './auto.js';
 import { COARSE } from './tools.js';
-import * as C from './chart.js';
+import * as own from './chart.js';
 import { label } from './wave.js';
 
 const DIRS = [[0, tr('Усі')], [1, tr('Ріст')], [-1, tr('Спад')]], COUNT = Array.from({ length: 9 }, (_, i) => i + 1);
@@ -12,10 +12,14 @@ const row = (name, ...ctl) => h('div.fl', {}, h('span', {}, name), ...ctl);
 const pct = (p, now) => `${p >= now ? '+' : '−'}${Math.abs((p / now - 1) * 100).toFixed(1)}%`;
 /** 21 Oct 26: пробіли нерозривні, тож рядок із двома датами ламається лише на стрілці. */
 const day = ts => { const d = new Date(ts); return [d.getUTCDate(), new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short' }).format(ts).replace('.', '').slice(0, 4), String(d.getUTCFullYear()).slice(2)].join('\u00a0'); };
+/** Те саме без року, поки він поточний. */
+const since = ts => { const d = day(ts); return d.slice(-2) === day(Date.now()).slice(-2) ? d.slice(0, -3) : d; };
 
-let win = null, show = null; // відкрите віконце і перемикач його вкладок
-/** ind — стан індикаторів застосунку, apply — зберегти його й перемалювати; tab — GRID, TREND, WAVE чи ZONE; place, onplace — де стояло віконце. */
-export function openTune(tab, { ind, apply, place, onplace }) {
+let win = null, show = null, again = null, C = own; // відкрите віконце, перемикач його вкладок і графік, про який воно розповідає
+/** Перейшли в іншу половину екрана: списки показують її графік. */
+export function follow(c) { C = c; again?.(); }
+/** ind — стан індикаторів застосунку, apply — зберегти його й перемалювати; tab — GRID, TREND, WAVE, ZONE чи FIGURE; place, onplace — де стояло віконце. */
+export function openTune(tab, { ind, apply, who = () => '', place, onplace }) {
   if (win) return show(tab);
   const body = h('div'), tabs = h('div.seg', { role: 'tablist' });
   let live = []; // списки того, що зараз на графіку: { box, get → рядки, put(box, рядки) }; null замість рядків — рахунок ще в дорозі, лишаємо старі
@@ -119,6 +123,46 @@ export function openTune(tab, { ind, apply, place, onplace }) {
       list(),
     ];
   };
+  const figure = () => {
+    const o = opt().figure, put = patch => set('figure', patch), box = h('div.figs');
+    live.push({ box, get: figureList, put: figureRows });
+    return [
+      power('FIGURE', tr('Технічні фігури')),
+      h('h3', {}, tr('Де шукати')), h('div.lvs', { role: 'group', 'aria-label': tr('Де шукати') }, FIGURE_TFS.map(id => h('button', { type: 'button', 'aria-pressed': String(o.tfs.includes(id)), onclick: () => {
+        const next = FIGURE_TFS.filter(x => (x === id) !== opt().figure.tfs.includes(x));
+        if (next.length) { put({ tfs: next }); draw(); }
+      } }, tfOf(id).label))),
+      box,
+      row(tr('На графіку водночас'), stepper(COUNT, o.n, n => put({ n }), tr('На графіку водночас'))),
+      toggle(tr('Рівні на шкалі'), o.tag, tag => put({ tag })),
+      ...paint(tr('Кольори'), [['up', tr('Ріст')], ['dn', tr('Спад')], ['mid', tr('В обидва боки')]], k => opt().figure[k], (k, c) => { put({ [k]: c }); refresh(); }),
+    ];
+  };
+  /** Усі чинні фігури символу, від найчіткішої. */
+  const figureList = () => {
+    if (!ind.FIGURE) return [];
+    const o = opt().figure, { figs, wait } = C.figuresOn(o.tfs);
+    if (wait && !figs.length) return [{ wait }];
+    return [...figs.map(f => {
+      const all = C.figureLevels(f), words = [...new Set(all.map(l => l[0]))];
+      return { key: f.key, f: { t: f.t, tf: f.tf.id }, c: [o.dn, o.mid, o.up][(f.d ?? f.way) + 1], tf: f.tf.label, name: C.figureName(f), score: f.score, on: f.key === o.only,
+        text: [f.broke ? tr('пробита {0}', since(f.broke)) : tr('складається'), ...words.map(w => `${w} ${all.filter(l => l[0] === w).map(l => C.levelPrice(l[1])).join(' / ')}`)].join(' · ') };
+    }), ...(wait ? [{ wait }] : figs.length ? [] : [{ none: true }])];
+  };
+  const figureRows = (box, items) => {
+    const all = items.filter(x => x.key);
+    /** Дотик показує саму фігуру на її таймфреймі, ще один — знову всі. */
+    const pick = async x => {
+      if (!x.key.startsWith(C.cur.id + '|')) return refresh(); // символ щойно змінили, а список ще попередній
+      set('figure', { only: x.on ? '' : x.key }); refresh();
+      if (x.on) return;
+      if (C.cur.tf.id !== x.f.tf) await C.show(C.cur.id, x.f.tf);
+      if (C.cur.tf.id === x.f.tf) C.lookAt(x.f, box.closest('.win')?.getBoundingClientRect().right);
+    };
+    box.replaceChildren(...(all.length ? [h('h3', {}, all.some(x => x.on) ? COARSE ? tr('Торкнись ще раз, щоб показати всі') : tr('Клацни ще раз, щоб показати всі') : COARSE ? tr('Торкнись рядка, щоб побачити фігуру на її таймфреймі') : tr('Клацни рядок, щоб побачити фігуру на її таймфреймі'), h('span', {}, tr('Оцінка')))] : []),
+      ...items.map(x => (x.key ? h('button', { type: 'button', 'aria-pressed': String(x.on), onclick: () => pick(x) }, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.tf} ${x.name}`), h('output', {}, String(x.score)), h('small', {}, x.text)) : h('p', {}, x.wait ? tr('Шукаю…') : tr('Зараз чинних фігур нема')))),
+      ...(all.length ? [h('p', {}, tr('Оцінка — чіткість форми серед таких самих фігур, від 0 до 100. Це не ймовірність.'))] : []));
+  };
   const waveList = () => {
     const { ws, wait, next } = C.autoNow('WAVE'), o = opt().wave, price = p => (p > 0 ? C.levelPrice(p) : '—');
     return !ind.WAVE ? [] : !ws || wait ? null : ws.map(w => ({ key: String(w.deg), c: o.cs[w.deg], text: C.waveName(w), note: w.t ? [(next?.goals.get(w.deg) ?? w.goal) > 0 && `${tr('ціль')} ${price(next?.goals.get(w.deg) ?? w.goal)}`, `${tr('злам')} ${price(w.stop)}`].filter(Boolean).join(' · ') : tr('завершено'), off: o.off.includes(String(w.deg)) }));
@@ -159,7 +203,7 @@ export function openTune(tab, { ind, apply, place, onplace }) {
     return box;
   };
   let was = '';
-  const state = () => JSON.stringify([ind.GRID, ind.TREND, ind.WAVE, ind.ZONE]);
+  const state = () => JSON.stringify([ind.GRID, ind.TREND, ind.WAVE, ind.ZONE, ind.FIGURE]);
   const refresh = () => {
     if (was !== state()) return draw(); // вимкнули чи ввімкнули в списку індикаторів
     for (const l of live) {
@@ -173,13 +217,17 @@ export function openTune(tab, { ind, apply, place, onplace }) {
   const draw = () => {
     const y = body.parentElement?.scrollTop ?? 0;
     live = []; was = state();
-    tabs.replaceChildren(...[['TREND', tr('Лінії')], ['GRID', tr('Фіб')], ['WAVE', tr('Хвилі')], ['ZONE', tr('Зони')]].map(([k, name]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
-    body.replaceChildren(...({ GRID: fib, WAVE: waves, ZONE: zone }[tab] ?? trend)().flat().filter(Boolean));
+    tabs.replaceChildren(...[['TREND', tr('Лінії')], ['GRID', tr('Фіб')], ['WAVE', tr('Хвилі')], ['ZONE', tr('Зони')], ['FIGURE', tr('Фігури|вкладка')]].map(([k, name]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
+    const name = h('div.who'); live.push({ box: name, get: () => [who()], put: (box, [t]) => { box.textContent = t; box.hidden = !t; } }); // два графіки поруч: чиї це числа
+    body.replaceChildren(name, ...({ GRID: fib, WAVE: waves, ZONE: zone, FIGURE: figure }[tab] ?? trend)().flat().filter(Boolean));
     if (body.parentElement) body.parentElement.scrollTop = y;
     refresh();
   };
-  show = k => { const same = k === tab; tab = k; draw(); if (!same) body.parentElement.scrollTop = 0; };
-  draw();
+  /** У вузькій половині екрана вкладки не вміщаються: вибрану видно завжди. */
+  const reveal = () => { const b = tabs.querySelector('.on'), x = b.offsetLeft - tabs.offsetLeft; tabs.scrollLeft = Math.min(x, Math.max(tabs.scrollLeft, x + b.offsetWidth - tabs.clientWidth)); };
+  show = k => { const same = k === tab; tab = k; draw(); reveal(); if (!same) body.parentElement.scrollTop = 0; };
+  draw(); again = refresh;
   const t = setInterval(refresh, 700);
-  win = floating(document.querySelector('#host'), tr('Індикатори'), tabs, body, { place, onplace, onClose: () => { clearInterval(t); win = null; } });
+  win = floating(document.querySelector('#host'), tr('Індикатори'), tabs, body, { place, onplace, onClose: () => { clearInterval(t); win = again = null; } });
+  reveal();
 }

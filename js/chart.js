@@ -6,8 +6,9 @@ import { trendLines, finer, nearest, priceAt, indexAt, timeAt, month } from './t
 import { history, feed, onHistory } from './hist.js';
 import { ahead, anchor, count, label } from './wave.js';
 import { findZones, liveZones, nearZones } from './zone.js';
+import { findFigures, liveFigures, pickFigures, grade, priceAt as lineAt } from './figure.js';
 import { seek, interest, perBar, onInterest } from './oi.js';
-import { tuned, gridsOf, levelsOf, shownLevels, slot, END, GOAL } from './auto.js';
+import { tuned, gridsOf, levelsOf, shownLevels, slot, END, GOAL, FIGURES } from './auto.js';
 import { opens } from './markets.js';
 import { tr, locale } from './i18n.js';
 
@@ -64,6 +65,7 @@ export const INDS = {
   TREND: { name: tr('Трендові лінії'), short: 'Trend', note: tr('лінії, до яких ціна ще може дійти'), main: true, kl: 'TREND', def: null, opt: 'trend' },
   WAVE: { name: tr('Хвилі Елліотта'), short: 'Elliott', note: tr('імпульс 1–5 і корекція A-B-C'), main: true, kl: 'WAVE', def: null, opt: 'wave' },
   ZONE: { name: tr('Зони дисбалансу'), short: 'Zones', note: tr('звідки почався різкий рух'), main: true, kl: 'ZONES', def: null, opt: 'zone' },
+  FIGURE: { name: tr('Технічні фігури'), short: 'Pattern', note: tr('трикутники, прапори, подвійні вершини'), main: true, kl: 'FIGURES', def: null, opt: 'figure' },
   RSI: { name: 'RSI', kl: 'TRSI', def: [14] },
   MACD: { name: 'MACD', kl: 'TMACD', def: [12, 26, 9] },
   STOCH: { name: tr('Стохастик'), short: 'Stoch', kl: 'TSTOCH', def: [14, 1, 3] },
@@ -427,6 +429,8 @@ function trends(price, o) {
   const own = all => { const l = all.filter(x => !o.dir || x.d === o.dir), old = nearest(l.filter(x => x.old), price, 1); return [...nearest(l.filter(x => !old.includes(x)), price, o.n), ...old]; };
   return { lines: [...(o.level === 'D' ? [] : own(known.big)), ...(H ? own(known.fine) : [])] };
 }
+/** Висота ціни без округлення: похила лінія з цілих пікселів вийшла б сходинками. */
+const exact = (yAxis, h) => { const range = yAxis.getRange(); return v => { const q = (yAxis.valueToRealValue(v, { range }) - range.realFrom) / range.realRange; return (yAxis.reverse ? q : 1 - q) * h; }; };
 const trendColor = (l, o) => ink(l.d > 0 ? o.up : o.dn);
 K.registerIndicator({
   name: 'TREND', zLevel: 2, shortName: 'Trend', figures: [],
@@ -438,9 +442,7 @@ K.registerIndicator({
   draw({ ctx, indicator: { result: [r], calcParams: [o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
     const list = chart.getDataList(), { bar } = chart.getBarSpace(), ms = cur.tf?.ms;
     if (!r?.lines.length || !list.length) return true;
-    // координати без округлення: похила лінія з цілих пікселів вийшла б сходинками
-    const x0 = xAxis.convertToPixel(0), X = i => x0 + i * bar, right = (w - x0) / bar + 1, range = yAxis.getRange();
-    const Y = v => { const q = (yAxis.valueToRealValue(v, { range }) - range.realFrom) / range.realRange; return (yAxis.reverse ? q : 1 - q) * h; };
+    const x0 = xAxis.convertToPixel(0), X = i => x0 + i * bar, right = (w - x0) / bar + 1, Y = exact(yAxis, h);
     ctx.save(); ctx.lineJoin = 'round';
     for (const l of r.lines) {
       // день усередині тижневої чи місячної свічки: її середина стоїть на тіні, тож і час рахуємо від середини
@@ -585,7 +587,7 @@ K.registerIndicator({
     legends: r?.zones.length ? around(r.zones.map(z => z.near), p => zoneColor(r.zones.find(z => z.near === p), o)) : note(!r || r.wait ? '…' : r.bad ? tr('немає даних') : tr('немає зон')),
   }),
   draw({ ctx, indicator: { result: [r], calcParams: [o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
-    const list = chart.getDataList(), { bar } = chart.getBarSpace();
+    const list = chart.getDataList(), { bar } = chart.getBarSpace(), own = texts.ZONE = [];
     if (!r?.zones.length || !list.length) return true;
     const x0 = xAxis.convertToPixel(0) - bar / 2, X = t => x0 + indexAt(list, t, cur.tf.ms) * bar, Y = v => yAxis.convertToPixel(v);
     ctx.save(); ctx.lineWidth = 1; ctx.font = `11px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
@@ -613,13 +615,130 @@ K.registerIndicator({
       const at = [9, -9, 22, -22, 35, -35].map(d => Math.min(h - 20, Math.max(w < 560 ? 46 : 7, y + (far > y ? d : -d)))).find(q => free(q, size) - size > 2);
       if (at === undefined) continue;
       const x = free(at, size);
-      ctx.strokeText(text, x, at); ctx.fillStyle = c; ctx.fillText(text, x, at); put.push({ l: x - size, r: x, y: at });
+      ctx.strokeText(text, x, at); ctx.fillStyle = c; ctx.fillText(text, x, at); own.push({ l: x - size, r: x, y: at }); put.push(own.at(-1));
     }
     ctx.restore();
     return true;
   },
 });
-/** Що зараз показує автофібоначчі (GRID), трендові (TREND), хвилі (WAVE) чи зони (ZONE) і яка ціна — для віконця налаштувань. */
+// Технічні фігури: шукає їх figure.js серед останньої тисячі закритих свічок таймфрейму, тут — які показати й де намалювати.
+const figured = { id: null, of: new Map() }; // останній рахунок кожного таймфрейму: поки свічки в дорозі, список тримається на ньому, а не стрибає під пальцем
+/** Фігури таймфрейму tf, які ще діють: ціни й номери свічок того самого ряду bars. */
+function figuresOf(tf, list, closed, enough = () => false) {
+  if (figured.id !== cur.id) { figured.id = cur.id; figured.of.clear(); }
+  const { bars, shut, bad } = rowsOf(tf, list, closed), none = !bars.length, key = none ? '' : [shut, bars[0].timestamp, bars[shut - 1]?.close].join(), got = figured.of.get(tf.id);
+  if (key && got?.key === key) return got;
+  if (none || enough()) return { all: [], bars, ...got, wait: !none || !bad, bad: none && bad };
+  const all = liveFigures(findFigures(bars, shut)).map(f => ({ ...f, tf, score: grade(f), key: [cur.id, tf.id, bars[f.born].timestamp, f.kind].join('|'), now: shut - (shut === bars.length), t: bars[f.s].timestamp, broke: bars[f.at]?.timestamp }));
+  const now = { key, all, bars: bars.slice() }; // ряд графіка змінюється на місці, а номери свічок мають лишитись тими самими
+  figured.of.set(tf.id, now);
+  return now;
+}
+/** Що намалювати: вибрану в списку, а без вибору — найчіткіші. rest — скільки ще чинних не показано. */
+function figuresNow(list, closed, o) {
+  const { all, bars, wait, bad } = figuresOf(cur.tf, list, closed), many = pickFigures(all, bars.length, 40, true), one = many.find(f => f.key === o.only), figs = one ? [one] : pickFigures(many, bars.length, o.n).sort((a, b) => b.score - a.score);
+  // ряд графіка буває довший або коротший за той, де шукали: номери зсунуто
+  return { figs, off: bars.length ? Math.round(indexAt(list, bars.at(-1).timestamp, cur.tf.ms)) - bars.length + 1 : 0, bars, rest: one ? 0 : many.length - figs.length, wait, bad };
+}
+/** Головна з намальованих: найчіткіша з тих, що зараз на екрані. Її назва стоїть у легенді, а рівні — на шкалі. */
+function mainFigure(r) {
+  const [a, b] = onScreen();
+  return r?.figs.find(f => f.s + r.off <= b && !(f.at + r.off < a)) ?? r?.figs[0]; // непробита тягнеться до ціни
+}
+const figureSide = f => f.d ?? f.way, figureColor = (f, o) => ink([o.dn, o.mid, o.up][figureSide(f) + 1]);
+export const figureName = f => `${figureSide(f) ? (figureSide(f) > 0 ? '↑ ' : '↓ ') : ''}${FIGURES[f.kind]}`;
+/** Рівні фігури зараз: до пробою — де він буде і де фігура зламається, після — ціль і злам. */
+export function figureLevels(f) {
+  if (f.state === 'out') return [...(f.goal ? [[tr('ціль'), f.goal]] : []), [tr('злам'), f.stop]];
+  return [[f.one && f.way < 0 ? tr('злам') : tr('пробій'), lineAt(f.top, f.now)], [f.one && f.way > 0 ? tr('злам') : tr('пробій'), lineAt(f.low, f.now)]];
+}
+/** Фігури символу на таймфреймах ids і на своєму — для списку. Щоб екран не завмирав, за один раз рахуємо не довше ніж кадр-два, решту — наступного. */
+export function figuresOn(ids) {
+  const list = chart.getDataList(), n = list.length, out = [], t0 = performance.now();
+  if (!n || !cur.tf) return { figs: out, wait: true };
+  const closed = barEnd(list[n - 1].timestamp, cur.tf) > Date.now() ? n - 1 : n;
+  let wait = false, done = 0;
+  for (const tf of [...new Set([cur.tf, ...ids.map(tfOf)])]) {
+    const r = figuresOf(tf, list, closed, () => done++ > 0 && performance.now() - t0 > 30);
+    if (r.wait) wait = true;
+    out.push(...pickFigures(r.all, r.bars.length, 40, true));
+  }
+  return { figs: out.sort((a, b) => b.score - a.score || b.tf.ms - a.tf.ms), wait };
+}
+/** Показати фігуру f цілком: від її початку до останньої свічки. edge — де на сторінці закінчується віконце: стоїть воно ліворуч, то фігура стає за ним. */
+export function lookAt(f, edge = 0) {
+  const list = chart.getDataList(), n = list.length - indexAt(list, f.t, cur.tf.ms) + 2, all = chart.getSize(PANE, 'main').width, w = all - room;
+  const under = edge - chart.getDom().getBoundingClientRect().left - (window.frameElement?.getBoundingClientRect().left ?? 0), aside = under > 0 && under < 0.6 * all, free = aside ? w - under - 8 : 0.7 * w;
+  const bar = Math.max(LIMIT.min, Math.min(2 * BAR, free / n)); // тонших свічок бібліотека не малює
+  chart.setBarSpace(bar); chart.scrollToRealTime();
+  if (aside && n * bar > free) chart.scrollByDistance(Math.min(room - 8, n * bar - free)); // дуже довга займає й порожнє місце біля шкали
+  autoScale();
+}
+K.registerIndicator({
+  name: 'FIGURES', zLevel: 5, shortName: 'Pattern', figures: [],
+  calc(list, { calcParams: [o] }) {
+    const n = list.length;
+    return n && cur.tf ? [figuresNow(list, barEnd(list[n - 1].timestamp, cur.tf) > Date.now() ? n - 1 : n, o)] : [];
+  },
+  createTooltipDataSource({ indicator: { result: [r], calcParams: [o] } }) {
+    const main = mainFigure(r), more = main && r.figs.length + r.rest - 1;
+    return { name: 'Pattern', calcParamsText: '', features: [], legends: main ? [{ title: '', value: { text: figureName(main), color: figureColor(main, o) } }, ...(more ? note(tr('і ще {0}', more)) : [])] : note(!r || r.wait ? '…' : r.bad ? tr('немає даних') : tr('немає фігур')) };
+  },
+  draw({ ctx, indicator: { result: [r], calcParams: [o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
+    const list = chart.getDataList(), { bar } = chart.getBarSpace();
+    if (!r?.figs.length || !list.length) return true;
+    const x0 = xAxis.convertToPixel(0), X = i => x0 + (i + r.off) * bar, Y = exact(yAxis, h), own = texts.FIGURE = [], put = ['GRID', 'WAVE', 'ZONE'].flatMap(textsOf), last = list.length - 1 - r.off, main = mainFigure(r);
+    ctx.save(); ctx.lineJoin = 'round';
+    /** Точки лінії від свічки a до b: на логарифмічній шкалі вона вигинається. */
+    const along = (l, a, b) => { const n = scale.log ? Math.max(1, Math.ceil((b - a) * bar / 12)) : 1; return Array.from({ length: n + 1 }, (_, k) => { const i = a + (b - a) * k / n; return [X(i), Y(Math.max(lineAt(l, i), 1e-12))]; }); };
+    const trace = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
+    for (const f of r.figs) {
+      const width = f === main ? 1.5 : 1, c = figureColor(f, o), at = p => [X(p.i), Y(p.d > 0 ? r.bars[p.i].high : r.bars[p.i].low)], { top, low } = f;
+      // до пробою межі йдуть трохи далі за ціну, але не за точку, де сходяться
+      const apex = low.m > top.m ? (top.p - top.m * top.a - low.p + low.m * low.a) / (low.m - top.m) : Infinity, end = f.state === 'out' ? f.at : Math.min(apex, last + 28 / bar);
+      if (X(end) < -20) continue;
+      ctx.strokeStyle = ctx.fillStyle = c; ctx.lineWidth = width; ctx.setLineDash([]);
+      if (f.two || f.foot !== undefined) { // простір між межами
+        ctx.globalAlpha = 0.08; trace([...along(top, Math.max(f.s, top.a), end), ...along(low, Math.max(f.s, low.a), end).reverse()]); ctx.fill(); ctx.globalAlpha = 1;
+        for (const l of [top, low]) { trace(along(l, l.a, end)); ctx.stroke(); }
+      } else {
+        const neck = f.way > 0 ? top : low, from = f.kind.startsWith('cup') ? f.s : f.pts[1].i; // рівень, який треба пробити
+        trace(along(neck, from, end)); ctx.stroke();
+      }
+      if (f.foot !== undefined) { ctx.globalAlpha = 0.45; ctx.lineWidth = 3; trace([at(f.pts[0]), [X(f.s), Y(f.way > 0 ? r.bars[f.s].high : r.bars[f.s].low)]]); ctx.stroke(); ctx.globalAlpha = 1; } // древко
+      else if (f.kind.startsWith('cup')) { // кругле дно
+        const [[xa, ya], [xb, yb], [xc, yc]] = f.pts.map(at), k = 0.55;
+        ctx.beginPath(); ctx.moveTo(xa, ya); ctx.bezierCurveTo(xa, ya + (yb - ya) * k, xb - (xb - xa) * k, yb, xb, yb); ctx.bezierCurveTo(xb + (xc - xb) * k, yb, xc, yc + (yb - yc) * k, xc, yc); ctx.stroke();
+      } else if (!f.two) { // вершини й западини розвороту
+        const { way } = f, a = f.pts[0]; ctx.setLineDash([4, 3]);
+        trace([[X(a.i), Y(lineAt(way > 0 ? top : low, a.i))], ...f.pts.slice(1).map(at), ...(f.state === 'out' ? [[X(f.at), Y(f.level)]] : [])]); ctx.stroke(); ctx.setLineDash([]);
+      }
+      for (const p of f.pts) if (!p.soft) { const [x, y] = at(p); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
+      if (f.state === 'out') { // трикутник — де ціна вийшла
+        const x = X(f.at), up = f.d > 0 !== scale.inv ? -1 : 1, y = Y(f.level) - up * 2;
+        ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + up * 8); ctx.fill();
+        if (f === main && o.tag) { ctx.lineWidth = 1; ctx.setLineDash([2, 3]); for (const [, v] of figureLevels(f)) { const q = Y(v); ctx.beginPath(); ctx.moveTo(Math.max(0, x), q); ctx.lineTo(w, q); ctx.stroke(); } ctx.setLineDash([]); }
+      }
+    }
+    // назва — над фігурою, біля її початку; де вже щось стоїть, вище або нижче, а перед міткою біля шкали — лівіше
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.strokeStyle = rgba(theme.bg, 0.85); ctx.lineWidth = 3; ctx.font = `11px ${FONT}`;
+    const marks = tagList(yAxis, h).filter(t => t.name).map(t => ({ x: w - ctx.measureText(t.name).width - 18, y: t.at })), edge = y => Math.min(w - 6, ...marks.filter(m => Math.abs(m.y - y) < 17).map(m => m.x));
+    const head = w < 300 ? 78 : w < 440 ? 58 : 41, rows = 20 * chart.getIndicators({ paneId: PANE }).length, roof = x => 8 + (x < 260 ? head + rows : x < 430 ? head : 18); // ліворуч угорі стоять символ, ціни й назви індикаторів
+    for (const f of r.figs) {
+      ctx.font = `${f === main ? 600 : 400} 12px ${FONT}`;
+      const text = figureName(f), size = ctx.measureText(text).width, start = Math.max(6, Math.min(X(f.s), w - size - 6));
+      if (X(f.at ?? last) < 0 || X(f.s) > w) continue;
+      const ys = [...f.pts.filter(p => !p.soft).map(p => Y(p.d > 0 ? r.bars[p.i].high : r.bars[p.i].low)), ...[f.top, f.low].map(l => Y(Math.max(lineAt(l, Math.max(f.s, (start - x0) / bar - r.off)), 1e-12)))], hi = Math.min(...ys), lo = Math.max(...ys);
+      const free = ([x, y]) => x >= 6 && y > roof(x) && y < h - 26 && !put.some(p => p.l < x + size + 4 && p.r > x - 4 && Math.abs(p.y - y) < 14);
+      const at = [hi - 12, hi - 27, lo + 12, lo + 27, hi - 42, lo + 42, roof(start) + 1].map(y => [Math.min(start, edge(y) - size), y]).find(free);
+      if (!at) continue;
+      ctx.strokeText(text, ...at); ctx.fillStyle = figureColor(f, o); ctx.fillText(text, ...at); own.push({ l: at[0], r: at[0] + size, y: at[1] }); put.push(own.at(-1));
+    }
+    ctx.restore();
+    return true;
+  },
+});
+/** Що зараз показує автофібоначчі (GRID), трендові (TREND), хвилі (WAVE), зони (ZONE) чи фігури (FIGURE) і яка ціна — для віконця налаштувань. */
 export const autoNow = id => {
   const { result: [r] = [], calcParams } = chart.getIndicators({ id: 'i_' + id })[0] ?? {};
   return { price: chart.getDataList().at(-1)?.close, ...r, ...(id === 'WAVE' && r && { next: nextNow(r, calcParams[0]) }) };
@@ -649,6 +768,8 @@ function tagList(yAxis, height) {
   const wave = chart.getIndicators({ id: 'i_WAVE' })[0], { aim, cs } = wave?.calcParams[0] ?? {}, aims = new Map(); // у різних ступенів злам буває спільний
   if (aim) { const next = nextNow(wave.result[0], wave.calcParams[0]); for (const w of wavesSeen(wave.result[0])) if (w.t) for (const [word, v] of [[tr('ціль'), next?.goals.get(w.deg) ?? w.goal], [tr('злам'), w.stop]]) if (v > 0) aims.set(word + v, { v, bg: ink(cs[w.deg]), name: word, ...aims.get(word + v), of: [...(aims.get(word + v)?.of ?? []), label(w.t, w.deg)] }); }
   for (const { v, bg, name, of } of aims.values()) add(v, { bg, name: `${name} ${of.join(' ')}` });
+  const fig = chart.getIndicators({ id: 'i_FIGURE' })[0], fo = fig?.calcParams[0], main = fo?.tag && mainFigure(fig.result[0]); // рівні — лише в головної: від кожної шкала заросла б
+  if (main) for (const [name, v] of figureLevels(main)) if (v > 0) add(v, { bg: figureColor(main, fo), name });
   // плашка ціни з відліком займає від −11 до +25 px навколо своєї лінії
   const py = yAxis.convertToNicePixel(last.close), half = TAG_H / 2;
   let edge = py - 11;
@@ -1037,10 +1158,11 @@ export const inverted = () => scale.inv;
  * тому задаємо все разом. Поля в неї прив’язані до ціни: top — з боку дорожчого, тож на перевернутій міняються місцями.
  */
 export function setScale(o) {
-  /** Шкала показує й повороти продовження хвиль, скільки їх уміщається: свічкам лишається щонайменше половина висоти. */
+  /** Шкала показує й повороти продовження хвиль та рівні вибраної фігури, скільки їх уміщається: свічкам лишається щонайменше половина висоти. */
   const createRange = ({ defaultRange: { from, to } }) => {
-    const wave = chart.getIndicators({ id: 'i_WAVE' })[0], f = scale.log ? v => Math.sign(v) * Math.log10(1 + Math.abs(v)) : v => v, most = 2 * (f(to) - f(from)); // логарифм — той самий, що в осі бібліотеки
-    if (wave && chart.getVisibleRange().to >= chart.getDataList().length) for (const { p } of nextNow(wave.result[0], wave.calcParams[0])?.path ?? []) {
+    const wave = chart.getIndicators({ id: 'i_WAVE' })[0], fig = chart.getIndicators({ id: 'i_FIGURE' })[0], one = fig?.result[0]?.figs[0], f = scale.log ? v => Math.sign(v) * Math.log10(1 + Math.abs(v)) : v => v, most = 2 * (f(to) - f(from)); // логарифм — той самий, що в осі бібліотеки
+    const more = [...(wave && nextNow(wave.result[0], wave.calcParams[0])?.path || []).map(z => z.p), ...(one && one.key === fig.calcParams[0].only ? figureLevels(one).map(l => l[1]).filter(p => p > 0) : [])];
+    if (chart.getVisibleRange().to >= chart.getDataList().length) for (const p of more) {
       const lo = Math.min(from, p), hi = Math.max(to, p);
       if (!(f(hi) - f(lo) <= most)) break;
       from = lo; to = hi;

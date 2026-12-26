@@ -27,6 +27,8 @@ if (!all.some(p => p.id === me)) me = all[0].id;
 const path = (key, pid = me) => P + (GLOBAL.test(key) ? key : `${pid}:${key}`);
 export const load = (key, def) => read(path(key), def);
 export const save = (key, value) => write(path(key), value);
+/** f(ключ) — коли ключ цього профілю змінили в іншій половині екрана чи вкладці. */
+export const onOther = f => addEventListener('storage', e => { const pre = `${P}${me}:`; if (e.key?.startsWith(pre)) f(e.key.slice(pre.length)); });
 const uk = load('lang', 'en') === 'uk'; // словник сюди не підключити: він сам читає мову звідси
 if (fresh) all[0].name = uk ? 'Основний' : 'Main';
 
