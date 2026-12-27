@@ -48,11 +48,14 @@ const EN = {
   'Індикатори': 'Indicators', 'Параметри через кому': 'Values separated by commas', '{0}: параметри': '{0}: values', 'До {0} цілих чисел через кому': 'Up to {0} whole numbers separated by commas', 'Потрібно чисел: {0}': 'Numbers needed: {0}',
   'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Автофібоначчі': 'Auto Fibonacci', 'чинні сітки й збіги таймфреймів': 'active grids and timeframe confluence', 'немає чинних сіток': 'no active grids', 'Трендові лінії': 'Trend lines', 'лінії, до яких ціна ще може дійти': 'lines the price can still reach', 'немає ліній': 'no lines', 'немає збігів': 'no confluence', 'немає даних': 'no data', 'Стохастик': 'Stochastic',
   'В': 'O', 'Мкс': 'H', 'Мін': 'L', 'З': 'C',
-  // чверті імпульсу
-  'Чверті імпульсу': 'Impulse quarters', 'де може скінчитись відскок': 'where a bounce may end', 'Чверті': 'Quarters', 'мало історії': 'too little history', 'збіг': 'confluence', 'злам: закриття дня': 'invalid on a daily close', 'пробито {0}': 'broken {0}',
-  'Квадрати на графіку — кінці руху, їх можна перетягнути. Торкнись рядка, щоб побачити рух цілим.': 'The squares on the chart are the ends of the move: drag them. Tap the row to see the whole move.',
-  'Квадрати на графіку — кінці руху, їх можна перетягнути. Клацни рядок, щоб побачити рух цілим.': 'The squares on the chart are the ends of the move: drag them. Click the row to see the whole move.',
-  'Замало денних свічок, щоб знайти великий рух.': 'Not enough daily candles to find a big move.', 'Це карта рівнів, а не сигнал.': 'This is a map of levels, not a signal.',
+  // зони корекції
+  'Зони корекції': 'Correction zones', 'за рівнями минулого падіння': 'by the levels of the previous fall', 'великого падіння нема': 'no big fall', 'нема з чим порівняти': 'nothing to compare with', 'усі зони пройдено': 'all zones passed', 'вручну': 'manual',
+  'Рівні з падіння {0} року': 'Levels from the {0} fall', 'пройдено': 'passed', 'найближча': 'nearest', 'Найближча зона': 'Nearest zone', 'Решта': 'Others',
+  'Квадрати на графіку — вершина й низ падіння, їх можна перетягнути. Торкнись рядка, щоб побачити його цілим.': 'The squares on the chart are the top and the low of the fall: drag them. Tap the row to see all of it.',
+  'Квадрати на графіку — вершина й низ падіння, їх можна перетягнути. Клацни рядок, щоб побачити його цілим.': 'The squares on the chart are the top and the low of the fall: drag them. Click the row to see all of it.',
+  '0 — вершина, 1 — низ. На цих рівнях закінчились корекції минулого великого падіння. Виділено зону, найближчу над ціною; закрився день вище — чинна наступна.': '0 is the top, 1 is the low. Corrections of the previous big fall ended at these levels. The highlighted zone is the nearest one above the price; once a day closes above it, the next one applies.',
+  'Це карта рівнів, а не сигнал: на 60 монетах старі рівні повторювались не частіше за чужі.': 'This is a map of levels, not a signal: across 60 coins, old levels repeated no more often than another coin’s.',
+  'Великого падіння зараз нема.': 'No big fall right now.', 'В історії цієї біржі нема ранішого великого падіння, тож порівняти нема з чим.': 'This exchange’s history has no earlier big fall, so there is nothing to compare with.',
   // віконце трендових і автофібоначчі
   'Згорнути': 'Collapse', 'Розгорнути': 'Expand', 'Менше': 'Less', 'Більше': 'More', 'Ріст': 'Up', 'Спад': 'Down', 'Напрям': 'Direction', 'Тип': 'Type', 'Скорочений': 'Short', 'Повний': 'Full',
   'Таймфрейми': 'Intervals', 'Останніх сіток': 'Latest grids', 'Показати': 'Show', 'Жодного': 'None', 'Сітки': 'Grids', 'Збіги': 'Confluence', 'Збіг': 'Confluence', 'Разом': 'Both', 'Збіги таймфреймів': 'Timeframe confluence', 'Щонайменше': 'At least', 'Допуск': 'Tolerance',

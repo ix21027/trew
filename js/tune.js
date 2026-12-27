@@ -1,4 +1,4 @@
-// Віконце налаштувань трендових, автофібоначчі, чвертей, хвиль, зон і фігур: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
+// Віконце налаштувань трендових, автофібоначчі, зон корекції, хвиль, зон дисбалансу й фігур: стоїть над графіком, не закриває його, і кожна зміна видна одразу.
 import { tr, locale } from './i18n.js';
 import { tfOf, allTfs } from './data.js';
 import { h, btn, segmented, stepper, toggle, floating, COLORS } from './ui.js';
@@ -86,36 +86,36 @@ export function openTune(tab, { ind, apply, who = () => '', place, onplace }) {
       o.show !== 'grid' && list(),
     ];
   };
-  const quart = () => {
-    const o = opt().quart, put = patch => set('quart', patch), box = h('div.now.fibs');
-    const mine = () => { const { [C.cur.id]: x, ...rest } = opt().quart.own; return [x, rest]; };
+  const echo = () => {
+    const o = opt().echo, put = patch => set('echo', patch), box = h('div.now.fibs'), mine = () => { const { [C.cur.id]: x, ...rest } = opt().echo.own; return [x, rest]; };
     grips = {
-      get: () => (ind.QUART ? C.quarterEnds() : []),
+      get: () => (ind.QUART ? C.fallEnds() : []),
       set(k, q) {
-        const [was, rest] = mine(), x = C.quarterTo(k, q, was);
+        const [was, rest] = mine(), x = C.fallTo(k, q.t, was);
         if (x && JSON.stringify(x) !== JSON.stringify(was)) put({ own: { ...rest, [C.cur.id]: x } });
       },
     };
-    live.push({ box, get: moveNow, put: (box, items) => box.replaceChildren(...items.map(x => (x.none ? h('p', {}, x.none) : h('div', {},
-      h('button', { type: 'button', onclick: seeMove }, h('i', { style: `background:${o.c}` }), h('b', {}, x.text), h('small', {}, x.note)),
+    live.push({ box, get: fallNow, put: (box, items) => box.replaceChildren(...items.map(x => (x.none ? h('p', {}, x.none) : h('div', {},
+      h('button', { type: 'button', onclick: seeFall }, h('i', { style: `background:${o.c}` }), h('b', {}, x.text), h('small', {}, x.note)),
       x.own && h('button.auto', { type: 'button', onclick: () => { put({ own: mine()[1] }); refresh(); } }, tr('Авто')))))) });
     return [
-      power('QUART', tr('Чверті імпульсу')), box,
-      h('p.hint', {}, COARSE ? tr('Квадрати на графіку — кінці руху, їх можна перетягнути. Торкнись рядка, щоб побачити рух цілим.') : tr('Квадрати на графіку — кінці руху, їх можна перетягнути. Клацни рядок, щоб побачити рух цілим.')),
-      list(),
-      toggle(tr('Ціль −0.18…−0.27'), o.goal, goal => { put({ goal }); draw(); }),
+      power('QUART', tr('Зони корекції')), box,
+      h('p.hint', {}, COARSE ? tr('Квадрати на графіку — вершина й низ падіння, їх можна перетягнути. Торкнись рядка, щоб побачити його цілим.') : tr('Квадрати на графіку — вершина й низ падіння, їх можна перетягнути. Клацни рядок, щоб побачити його цілим.')),
+      list(() => { const { was } = C.autoNow('QUART'); return was && [h('h3', {}, tr('Рівні з падіння {0} року', C.yearOf(was.b.t))), h('p.hint', {}, `${C.levelPrice(was.a.v)} → ${C.levelPrice(was.b.v)} · ${span(was)}`)]; }),
+      h('p.hint', {}, tr('0 — вершина, 1 — низ. На цих рівнях закінчились корекції минулого великого падіння. Виділено зону, найближчу над ціною; закрився день вище — чинна наступна.')),
       toggle(tr('Підписи'), o.tag, tag => put({ tag })),
-      ...paint(tr('Кольори'), [['c', tr('Чверті')], ['g', tr('Ціль')]], k => opt().quart[k], (k, c) => { put({ [k]: c }); refresh(); }),
-      h('p.hint', {}, tr('Це карта рівнів, а не сигнал.')),
+      ...paint(tr('Кольори'), [['g', tr('Найближча зона')], ['c', tr('Решта')]], k => opt().echo[k], (k, c) => { put({ [k]: c }); refresh(); }),
+      h('p.hint', {}, tr('Це карта рівнів, а не сигнал: на 60 монетах старі рівні повторювались не частіше за чужі.')),
     ];
   };
-  /** Рух, від якого рахуються чверті, або чому його нема. */
-  const moveNow = () => {
+  const span = ({ a, b }) => `${day(a.t)} → ${day(b.t)}`;
+  /** Падіння, на яке перенесено рівні, або чому їх нема. */
+  const fallNow = () => {
     if (!ind.QUART) return [];
-    const { a, b, d, wait, own } = C.autoNow('QUART');
-    return a ? [{ text: `${d > 0 ? '↑' : '↓'} ${C.levelPrice(a.v)} → ${C.levelPrice(b.v)}`, note: `${day(a.t)} → ${day(b.t)}`, own }] : wait ? null : [{ none: tr('Замало денних свічок, щоб знайти великий рух.') }];
+    const { a, b, was, wait, bad, own } = C.autoNow('QUART');
+    return a ? [{ text: `↓ ${C.levelPrice(a.v)} → ${C.levelPrice(b.v)}`, note: span({ a, b }), own }, ...(was ? [] : [{ none: tr('В історії цієї біржі нема ранішого великого падіння, тож порівняти нема з чим.') }])] : wait ? null : [{ none: bad ? tr('немає даних') : tr('Великого падіння зараз нема.') }];
   };
-  const seeMove = async e => {
+  const seeFall = async e => {
     const { a } = C.autoNow('QUART'), id = C.cur.id, tf = a && C.roomFor(a.t), edge = e.target.closest('.win')?.getBoundingClientRect().right;
     if (!a) return;
     if (C.cur.tf.id !== tf) await C.show(id, tf);
@@ -217,21 +217,18 @@ export function openTune(tab, { ind, apply, who = () => '', place, onplace }) {
   const rows = { fib: { box: h('div.now.fibs'), get: gridList, put: eyes('fib'), above: true }, wave: { box: h('div.now.fibs'), get: waveList, put: eyes('wave'), above: true } };
   /** Рядки списку: напрям, ціна, відстань і звідки взялось. */
   const now = () => {
-    const r = C.autoNow(tab), o = opt()[{ ZONE: 'zone', QUART: 'quart' }[tab] ?? 'trend'], price = r.price;
+    const r = C.autoNow(tab), o = opt()[{ ZONE: 'zone', QUART: 'echo' }[tab] ?? 'trend'], price = r.price;
     if (!ind[tab] || !price) return [];
     const items = tab === 'TREND' ? (r.lines ?? []).map(l => ({ p: l.now, c: l.d > 0 ? o.up : o.dn, sign: l.d > 0 ? '↑' : '↓', text: `${day(l.src[l.a].timestamp)} → ${day(l.src[l.b].timestamp)}` }))
-      : tab === 'QUART' ? quarterRows(r, o)
+      : tab === 'QUART' ? (r.zones ?? []).flatMap((z, n) => z.of.map(x => ({ p: x.p, c: n === r.next ? o.g : o.c, sign: x.r.toFixed(3), text: [day(x.t), z.over ? tr('пройдено') : n === r.next && tr('найближча')].filter(Boolean).join(' · ') })))
       : tab === 'ZONE' ? (r.zones ?? []).map(z => ({ p: z.near, c: z.s > 0 ? o.up : o.dn, sign: z.tf.label, text: z.used ? tr('торкана') : z.hit ? tr('перший дотик') : tr('не торкана') }))
       : (r.zones ?? []).map(z => ({ p: z.p, c: C.MEET, sign: `×${z.n}`, text: z.tfs.map(t => `${t.label} ${[...new Set(z.of.filter(x => x.tf === t).map(x => String(x.v).replace('-', '−')))].join('/')}`).join(' · ') }));
     return items.sort((a, b) => b.p - a.p).map(x => ({ ...x, price: C.levelPrice(x.p), far: pct(x.p, price) }));
   };
-  const quarterRows = ({ levels = [], meet, top }, o) => {
-    const on = meet && !meet.broke, near = l => on && (l.p === meet.lo || l.p === meet.hi);
-    return levels.map(l => ({ p: l.p, c: near(l) ? C.MEET : o[l.c], sign: String(l.v).replace('-', '−'), text: [near(l) && tr('збіг'), l.stop && (on ? tr('злам: закриття дня') : tr('пробито {0}', since(meet.broke)))].filter(Boolean).join(' · ') }));
-  };
-  const list = () => {
+  /** head — що стоїть над рядками. */
+  const list = (head = () => [h('h3', {}, tr('Зараз'))]) => {
     const box = h('div.now');
-    live.push({ box, get: now, put: (box, items) => box.replaceChildren(...(items.length ? [h('h3', {}, tr('Зараз'))] : []), ...items.map(x => h('div', {}, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.sign} ${x.price}`), h('span', {}, x.far), h('small', {}, x.text)))) });
+    live.push({ box, get: now, put: (box, items) => box.replaceChildren(...(items.length ? head() ?? [] : []), ...items.map(x => h('div', {}, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.sign} ${x.price}`), h('span', {}, x.far), h('small', {}, x.text)))) });
     return box;
   };
   /** Повороти можливого продовження: хвиля, найближча звична ціль, відстань до неї і наступна ціль. */
@@ -258,9 +255,9 @@ export function openTune(tab, { ind, apply, who = () => '', place, onplace }) {
   const draw = () => {
     const y = body.parentElement?.scrollTop ?? 0;
     live = []; was = state(); grips = null;
-    tabs.replaceChildren(...[['TREND', tr('Лінії')], ['GRID', tr('Фіб')], ['QUART', '¼', tr('Чверті імпульсу')], ['WAVE', tr('Хвилі')], ['ZONE', tr('Зони')], ['FIGURE', tr('Фігури|вкладка')]].map(([k, name, title = null]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', title, 'aria-label': title, 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
+    tabs.replaceChildren(...[['TREND', tr('Лінії')], ['GRID', tr('Фіб')], ['QUART', '%', tr('Зони корекції')], ['WAVE', tr('Хвилі')], ['ZONE', tr('Зони')], ['FIGURE', tr('Фігури|вкладка')]].map(([k, name, title = null]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', role: 'tab', title, 'aria-label': title, 'aria-selected': String(k === tab), onclick: () => show(k) }, name)));
     const name = h('div.who'); live.push({ box: name, get: () => [who()], put: (box, [t]) => { box.textContent = t; box.hidden = !t; } }); // два графіки поруч: чиї це числа
-    body.replaceChildren(name, ...({ GRID: fib, QUART: quart, WAVE: waves, ZONE: zone, FIGURE: figure }[tab] ?? trend)().flat().filter(Boolean));
+    body.replaceChildren(name, ...({ GRID: fib, QUART: echo, WAVE: waves, ZONE: zone, FIGURE: figure }[tab] ?? trend)().flat().filter(Boolean));
     if (body.parentElement) body.parentElement.scrollTop = y;
     D.hold(grips); refresh();
   };

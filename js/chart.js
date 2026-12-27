@@ -6,7 +6,7 @@ import { trendLines, finer, nearest, priceAt, indexAt, timeAt, month } from './t
 import { history, feed, onHistory } from './hist.js';
 import { ahead, anchor, count, label } from './wave.js';
 import { findZones, liveZones, nearZones } from './zone.js';
-import { quarters, moved, at as quarterAt, QUARTERS, REACH } from './quart.js';
+import { echo, moved } from './echo.js';
 import { findFigures, liveFigures, pickFigures, grade, priceAt as lineAt } from './figure.js';
 import { seek, interest, perBar, onInterest } from './oi.js';
 import { tuned, gridsOf, levelsOf, shownLevels, slot, END, GOAL, FIGURES } from './auto.js';
@@ -63,7 +63,7 @@ export const INDS = {
   EMA: { name: tr('Експоненційна середня (EMA)'), main: true, kl: 'EMA', def: [25, 60, 120, 240], max: 5, colors: ['#ab47bc', '#26a69a', '#ff7043', '#42a5f5', '#ec407a'] },
   BOLL: { name: tr('Смуги Боллінджера'), main: true, kl: 'BOLL', def: [20, 2], colors: ['#f23645', '#2962ff', '#089981'] },
   GRID: { name: tr('Автофібоначчі'), short: 'Fib', note: tr('чинні сітки й збіги таймфреймів'), main: true, kl: 'TGRID', def: [2], opt: 'fib' },
-  QUART: { name: tr('Чверті імпульсу'), short: '¼', note: tr('де може скінчитись відскок'), main: true, kl: 'QUARTS', def: null, opt: 'quart' },
+  QUART: { name: tr('Зони корекції'), short: '%', note: tr('за рівнями минулого падіння'), main: true, kl: 'ECHO', def: null, opt: 'echo' }, // ключ — від попередника: з ним індикатор уже ввімкнено на телефонах
   TREND: { name: tr('Трендові лінії'), short: 'Trend', note: tr('лінії, до яких ціна ще може дійти'), main: true, kl: 'TREND', def: null, opt: 'trend' },
   WAVE: { name: tr('Хвилі Елліотта'), short: 'Elliott', note: tr('імпульс 1–5 і корекція A-B-C'), main: true, kl: 'WAVE', def: null, opt: 'wave' },
   ZONE: { name: tr('Зони дисбалансу'), short: 'Zones', note: tr('звідки почався різкий рух'), main: true, kl: 'ZONES', def: null, opt: 'zone' },
@@ -414,49 +414,56 @@ K.registerIndicator({
   },
 });
 
-// Чверті імпульсу: кінці руху й рівні рахує quart.js із денних свічок, тож на кожному таймфреймі вони ті самі; тут — де їх намалювати.
+// Зони корекції: рахує echo.js з усієї денної історії, тож на кожному таймфреймі вони ті самі; тут — де їх намалювати.
 const DAY = tfOf('1D');
-const QUARTER_KEY = [0.25, -0.18, -0.27, 0.5, 0, -0.618, 1, 0.75]; // чий підпис важливіший, коли тісно
-function quartersNow(list, closed, o) {
-  const { bars, shut, bad } = rowsOf(DAY, list, closed), g = bars.length ? quarters(bars, shut, o.own[cur.id]) : null;
-  if (!g) return { wait: !bars.length && !bad, bad };
-  const put = ({ i, v }, d) => ({ v, t: bars[i].timestamp, at: seat(list, bars[i].timestamp, DAY, v, d) }), { d, first, meet } = g, goal = o.goal && first;
-  const levels = [...QUARTERS.map(v => ({ v, p: quarterAt(g, v), c: 'c' })), ...(goal ? REACH.map(v => ({ v, p: first.to + (first.from - first.to) * v, c: 'g' })) : [])].filter(l => l.p > 0);
-  return { d, own: !!g.own, a: put(g.a, -d), b: put(g.b, d), top: first && put({ i: first.b, v: first.to }, -d), levels: levels.map(l => ({ ...l, stop: !!goal && meet?.stop === l.p })), meet: goal && meet && { ...meet, broke: meet.broke === null ? null : bars[meet.broke].timestamp } };
+const AHEAD = 3; // стільки ще не пройдених зон малюємо, решта — лише в списку
+function echoNow(list, o) {
+  const { bars, shut, ready, bad } = history(cur.id, DAY.id, Infinity);
+  if (!ready) return { wait: !bad, bad: !!bad };
+  const g = echo(bars, shut, o.own[cur.id]), put = ({ i, v }, d) => ({ v, t: bars[i].timestamp, at: seat(list, bars[i].timestamp, DAY, v, d) });
+  return !g ? {} : {
+    own: g.own, next: g.next, a: put(g.a, 1), b: put(g.b, -1), zones: g.zones?.map(z => ({ ...z, of: z.of.map(({ i, r, p }) => ({ r, p, t: bars[i].timestamp })) })),
+    was: g.was && { a: put(g.was.a, 1), b: put(g.was.b, -1), all: g.was.all.map(x => ({ ...put(x, 1), r: x.r, from: put(x.from, -1) })) },
+  };
 }
-const levelName = v => String(v).replace('-', '−');
+export const yearOf = t => new Date(t).getUTCFullYear();
+/** Де закінчується назва символу, що стоїть над свічками. */
+function titleEnd(ctx) {
+  const { ticker, tf, ex } = chart.getSymbol() ?? {};
+  ctx.save(); ctx.font = `600 14px ${FONT}`; const w = ctx.measureText(`${ticker} · ${tf} · ${ex}`).width; ctx.restore();
+  return 12 + w;
+}
 K.registerIndicator({
-  name: 'QUARTS', zLevel: 2, shortName: '¼', figures: [],
-  calc(list, { calcParams: [o] }) {
-    const n = list.length;
-    return n && cur.tf ? [quartersNow(list, barEnd(list[n - 1].timestamp, cur.tf) > Date.now() ? n - 1 : n, o)] : [];
+  name: 'ECHO', zLevel: 2, shortName: '%', figures: [],
+  calc: (list, { calcParams: [o] }) => (list.length && cur.tf ? [echoNow(list, o)] : []),
+  createTooltipDataSource({ indicator: { result: [r], calcParams: [o] } }) {
+    const z = r?.zones?.[r.next], own = r?.own ? note(tr('вручну')) : []; // поставлене рукою лишається й після перезапуску, тож нагадуємо
+    return {
+      name: '%', calcParamsText: '', features: [],
+      legends: !r?.a ? note(!r || r.wait ? '…' : r.bad ? tr('немає даних') : tr('великого падіння нема')) : !r.was ? [...note(tr('нема з чим порівняти')), ...own] : [
+        { title: { text: `${yearOf(r.was.b.t)} → `, color: theme.muted }, value: z ? { text: levelPrice(z.lo) + (z.hi > z.lo ? '–' + levelPrice(z.hi) : ''), color: ink(o.g) } : { text: tr('усі зони пройдено'), color: theme.muted } }, ...own,
+        ...(chart.getSize(PANE, 'main').width >= 560 ? [{ title: { text: '↓ ', color: tone(false) }, value: { text: `${levelPrice(r.a.v)} → ${levelPrice(r.b.v)}`, color: theme.muted } }] : []),
+      ],
+    };
   },
-  createTooltipDataSource: ({ indicator: { result: [r] } }) => ({
-    name: '¼', calcParamsText: '', features: [],
-    legends: !r?.a ? note(!r || r.wait ? '…' : r.bad ? tr('немає даних') : tr('мало історії')) : [
-      { title: { text: r.d > 0 ? '↑ ' : '↓ ', color: tone(r.d > 0) }, value: { text: `${levelPrice(r.a.v)} → ${levelPrice(r.b.v)}`, color: theme.muted } },
-      ...(r.meet && !r.meet.broke && chart.getSize(PANE, 'main').width >= 560 ? [{ title: '', value: { text: `${levelPrice(r.meet.lo)}–${levelPrice(r.meet.hi)}`, color: ink(MEET) } }] : []),
-    ],
-  }),
   draw({ ctx, indicator: { result: [r], calcParams: [o] }, bounding: { width: w, height: h }, xAxis, yAxis }) {
     const own = texts.QUART = [];
     if (!r?.a) return true;
-    const X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), LINE = 13, up = scale.inv ? -1 : 1, top = w < 560 ? 46 : 7, meet = r.meet && !r.meet.broke ? r.meet : null;
+    const X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), LINE = 13, up = scale.inv ? -1 : 1, top = w < 560 ? 46 : 7;
     ctx.save(); ctx.font = `11px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    // підписи — стовпцем біля шкали, спільним з автофібоначчі: чужі стоять на місці, а рівень, який вона вже підписала, вдруге не малюємо
-    const fib = textsOf('GRID'), size = text => ctx.measureText(text).width, start = Math.max(0, X(Math.min(r.a.at, r.b.at))), from = r.top ? Math.max(0, X(r.top.at)) : 0;
-    const all = r.levels.map(l => ({ ...l, twin: fib.find(t => Math.abs(t.p - l.p) < 1e-6 * l.p), x: l.c === 'c' ? start : from, y: Y(l.p), text: `${levelName(l.v)} ${l.stop && meet ? tr('злам') + ' ' : ''}${levelPrice(l.p)}` }));
-    const right = w - 4, left = right - Math.max(0, ...(o.tag ? all.filter(l => !l.twin).map(l => size(l.text)) : []), ...fib.map(t => t.r - t.l)), rows = all.filter(l => !l.twin && l.x < left - 12);
-    const rank = l => (l.stop && meet ? 1.5 : QUARTER_KEY.indexOf(l.v)), beyond = (l, mark, y) => l.slice(0, 1).map(r => { const off = r.y < 7 || r.y > h - 7; return { ...r, y, edge: true, off, text: off ? `${mark} ${r.text}` : r.text }; });
-    const want = !o.tag ? [] : [...rows.filter(l => l.y >= top && l.y <= h - 7).sort((p, q) => rank(p) - rank(q)), ...beyond(rows.filter(l => l.y < top).sort((p, q) => q.y - p.y), '▲', 8), ...beyond(rows.filter(l => l.y > h - 7).sort((p, q) => p.y - q.y), '▼', h - 8)];
+    // підписи — стовпцем біля шкали, спільним з автофібоначчі: чужі стоять на місці; перші в черзі — рівні найближчої зони
+    const fib = textsOf('GRID'), size = text => ctx.measureText(text).width, start = Math.max(0, X(r.b.at)), near = (r.zones ?? []).filter(z => !z.over).slice(0, AHEAD);
+    const all = near.flatMap((z, n) => z.of.map(l => ({ ...l, c: n ? o.c : o.g, wide: n ? 1 : 1.5, x: start, y: Y(l.p), text: `${l.r.toFixed(3)} ${levelPrice(l.p)}` })));
+    const right = w - 4, left = right - Math.max(0, ...(o.tag ? all.map(l => size(l.text)) : []), ...fib.map(t => t.r - t.l)), rows = all.filter(l => l.x < left - 12);
+    const beyond = (l, mark, y) => l.slice(0, 1).map(r => { const off = r.y < 7 || r.y > h - 7; return { ...r, y, edge: true, off, text: off ? `${mark} ${w < 560 ? levelPrice(r.p) : r.text}` : r.text }; }); // на телефоні поруч назва символу
+    const want = !o.tag ? [] : [...rows.filter(l => l.y >= top && l.y <= h - 7), ...beyond(rows.filter(l => l.y < top).sort((p, q) => q.y - p.y), '▲', 8), ...beyond(rows.filter(l => l.y > h - 7).sort((p, q) => p.y - q.y), '▼', h - 8)];
     /** Висоти підписів у стовпці: кожен — між тими самими чужими, між якими лежить його рівень. */
     const walls = [-Infinity, ...fib.map(t => t.y).sort((p, q) => p - q), Infinity], settle = list => walls.slice(1).flatMap((end, k) => {
       const ys = list.map(p => p.y).filter(y => y >= walls[k] && y < end), room = end - ys.length * LINE;
       return spread(ys, LINE).map((y, i) => Math.min(Math.max(y - i * LINE, walls[k] + LINE), room) + i * LINE);
     });
-    const names = tagList(yAxis, h).filter(t => t.name).map(t => ({ l: w - size(t.name) - 12, r: w, y: t.at, h: 15 })), taken = [...fib.map(t => ({ ...t, h: 12 })), ...names], put = [], broken = all.find(l => l.stop && l.twin && meet);
+    const names = tagList(yAxis, h).filter(t => t.name).map(t => ({ l: w - size(t.name) - 12, r: w, y: t.at, h: 15 })), taken = [...fib.map(t => ({ ...t, h: 12 })), ...names, ...(w < 560 ? [{ l: 0, r: titleEnd(ctx), y: 15, h: 16 }] : [])], put = [], aside = []; // aside — не вмістились у стовпець: лівіше за чужий підпис
     let column = [];
-    const aside = o.tag && broken?.twin.y >= top ? [{ ...broken, text: tr('злам'), at: broken.twin.y }] : []; // не вмістились у стовпець — лівіше за чужий підпис
     for (const r of want) {
       const next = [...column, r].sort((p, q) => p.y - q.y || up * (q.p - p.p)), at = settle(next);
       if (at.every((y, i) => Math.abs(y - next[i].y) <= LINE + 2 && y >= (next[i].edge ? 7 : top) && y <= h - 7 && fib.every(t => Math.abs(t.y - y) > LINE - 1))) column = next.map((p, i) => ({ ...p, at: at[i] }));
@@ -471,36 +478,43 @@ K.registerIndicator({
     }
     /** Доки тягнути лінію чи смугу між висотами y0 і y1: чужий підпис, що відступив від мітки на шкалі, лишається чистим. */
     const until = (y0, y1, x) => Math.min(x, ...fib.filter(t => t.y > Math.min(y0, y1) - 6 && t.y < Math.max(y0, y1) + 6).map(t => t.l)) - 3;
-    const band = (a, b, color, thin) => { const [y0, y1] = [Y(a), Y(b)], H = Math.max(thin, Math.abs(y1 - y0)), end = until(y0, y1, left); ctx.fillStyle = color; if (end > from) ctx.fillRect(from, (y0 + y1) / 2 - H / 2, end - from, H); };
-    const goal = REACH.slice(0, 2).map(v => r.levels.find(l => l.c === 'g' && l.v === v)?.p);
-    if (goal[0] && goal[1]) band(...goal, rgba(ink(o.g), 0.12), 0);
-    if (meet) band(meet.lo, meet.hi, rgba(ink(MEET), 0.26), 4); // −0.18 лягла біля першої чверті
-    ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
-    ctx.strokeStyle = ink(o.c); far(ctx, X(r.a.at), Y(r.a.v), X(r.b.at), Y(r.b.v), 5);
-    if (r.top && o.goal) { ctx.strokeStyle = ink(o.g); far(ctx, X(r.b.at), Y(r.b.v), X(r.top.at), Y(r.top.v), 5); }
+    near.forEach((z, n) => {
+      const [y0, y1] = [Y(z.lo), Y(z.hi)], H = Math.max(n ? 0 : 4, Math.abs(y1 - y0)), end = Math.min(until(y0, y1, left), ...put.filter(p => !p.off && z.of.some(l => l.r === p.r)).map(p => p.left - 3)); // своїх підписів смуга теж не накриває
+      ctx.fillStyle = rgba(ink(n ? o.c : o.g), n ? 0.1 : 0.24);
+      if (end > start) ctx.fillRect(start, (y0 + y1) / 2 - H / 2, end - start, H);
+    });
+    ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeStyle = ink(o.c);
+    far(ctx, X(r.a.at), Y(r.a.v), X(r.b.at), Y(r.b.v), 5);
+    // минуле падіння: його хід і рівень, на якому закінчилась кожна корекція
+    const past = r.was ? [r.was.a, ...r.was.all.flatMap(x => [x.from, x]), r.was.b].map(p => ({ ...p, x: X(p.at), y: Y(p.v) })) : [];
+    if (past.length && past[0].x < w && past.at(-1).x > 0) past.slice(1).forEach((p, i) => far(ctx, past[i].x, past[i].y, p.x, p.y, 5));
+    ctx.setLineDash([]);
     for (const l of rows) {
-      const p = put.find(p => p.v === l.v && !p.off), end = (p?.left ?? left) - 3, stop = until(l.y, l.y, end + 3);
-      ctx.strokeStyle = ink(o[l.c]); ctx.lineWidth = l.v === 0.25 ? 1.5 : 1; ctx.setLineDash(l.v === -0.618 ? [2, 4] : []);
+      const p = put.find(p => p.r === l.r && !p.off), end = (p?.left ?? left) - 3, stop = until(l.y, l.y, end + 3);
+      ctx.strokeStyle = ink(l.c); ctx.lineWidth = l.wide;
       ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(Math.max(l.x, Math.min(stop, end - 9)), l.y); if (stop === end) ctx.lineTo(end, Math.abs((p?.at ?? l.y) - l.y) > LINE + 2 ? l.y : p?.at ?? l.y); ctx.stroke(); // підпис, що стоїть аж під верхнім краєм, лінія не наздоганяє
     }
-    ctx.setLineDash([]);
+    for (const x of past) if (x.r) {
+      const text = x.r.toFixed(3), wide = size(text), l = x.x - wide / 2, y = x.y - 10 * up;
+      if (o.tag && l > 2 && l + wide < w - 2 && y >= (w < 560 ? 76 : 7) && y < h - 7 && !taken.some(t => Math.abs(t.y - y) < t.h && t.l - 4 < l + wide && t.r > l - 4)) { put.push({ text, c: o.c, left: l, at: y }); taken.push({ l, r: l + wide, y, h: 12 }); }
+    }
     for (const p of put) {
       const wide = size(p.text);
       ctx.fillStyle = rgba(theme.bg, 0.8); ctx.fillRect(p.left - 2, p.at - 6.5, wide + 4, 13);
-      ctx.fillStyle = ink(o[p.c]); ctx.fillText(p.text, p.left, p.at + 0.5); own.push({ l: p.left, r: p.left + wide, y: p.at });
+      ctx.fillStyle = ink(p.c); ctx.fillText(p.text, p.left, p.at + 0.5); own.push({ l: p.left, r: p.left + wide, y: p.at });
     }
     ctx.restore();
     return true;
   },
 });
-/** Кінці імпульсу для ручок: номер свічки графіка й ціна. */
-export const quarterEnds = () => { const { a, b } = autoNow('QUART'); return a ? [a, b].map(({ at, v }) => ({ i: at, v })) : []; };
-/** Кінці імпульсу, коли ручку k ведуть у точку { t, v } відкритого таймфрейму; own — поставлені рукою дотепер. Точка стає на край тіні дня, найближчий до ціни під пальцем. */
-export function quarterTo(k, { t, v }, own) {
-  const list = chart.getDataList(), { bars } = rowsOf(DAY, list, list.length), now = autoNow('QUART'), end = barEnd(t, cur.tf);
-  let p = null, near = Infinity;
-  for (const b of bars) if (b.timestamp < end && barEnd(b.timestamp, DAY) > t) for (const x of [b.high, b.low]) if (Math.abs(x - v) < near) { near = Math.abs(x - v); p = { t: b.timestamp, v: x }; }
-  return p && now.a ? moved(bars, k, p, { t: now.a.t, v: now.a.v }, now.own ? own?.b : null) : null;
+/** Вершина й низ падіння для ручок: номер свічки графіка й ціна. */
+export const fallEnds = () => { const { a, b } = autoNow('QUART'); return a ? [a, b].map(({ at, v }) => ({ i: at, v })) : []; };
+/** Кінці падіння, коли ручку k ведуть на свічку відкритого таймфрейму, що почалась о t; own — поставлені рукою дотепер. Вершина стає на найвищу ціну цієї свічки, низ — на найнижчу. */
+export function fallTo(k, t, own) {
+  const { bars } = history(cur.id, DAY.id, Infinity), now = autoNow('QUART'), end = barEnd(t, cur.tf);
+  let day = null;
+  for (const b of bars) if (b.timestamp < end && barEnd(b.timestamp, DAY) > t && (!day || (k ? b.low < day.low : b.high > day.high))) day = b;
+  return day && now.a ? moved(bars, k, day.timestamp, now.a.t, now.own ? own?.b?.t : undefined) : null;
 }
 /** Таймфрейм, на якому рух від часу t видно цілим: відкритий, а коли свічок на ньому забагато чи замало — денний або тижневий. */
 export function roomFor(t) {
@@ -835,7 +849,7 @@ K.registerIndicator({
     return true;
   },
 });
-/** Що зараз показує автофібоначчі (GRID), чверті (QUART), трендові (TREND), хвилі (WAVE), зони (ZONE) чи фігури (FIGURE) і яка ціна — для віконця налаштувань. */
+/** Що зараз показує автофібоначчі (GRID), зони корекції (QUART), трендові (TREND), хвилі (WAVE), зони (ZONE) чи фігури (FIGURE) і яка ціна — для віконця налаштувань. */
 export const autoNow = id => {
   const { result: [r] = [], calcParams } = chart.getIndicators({ id: 'i_' + id })[0] ?? {};
   return { price: chart.getDataList().at(-1)?.close, ...r, ...(id === 'WAVE' && r && { next: nextNow(r, calcParams[0]) }) };
@@ -1278,7 +1292,7 @@ export function setScale(o) {
 let shown = null, fresh = 0; // fresh міняється з приходом історії: за ним бібліотека бачить, що треба перерахувати
 export function setIndicators(state) {
   shown = state;
-  const opt = tuned(state.opt), wide = Math.max(state.GRID ? gridRoom(opt.fib) : ROOM, state.QUART && opt.quart.tag ? ROOM_QUART : 0, state.WAVE && opt.wave.next ? 4 * STEP + 24 : 0);
+  const opt = tuned(state.opt), wide = Math.max(state.GRID ? gridRoom(opt.fib) : ROOM, state.QUART && opt.echo.tag ? ROOM_QUART : 0, state.WAVE && opt.wave.next ? 4 * STEP + 24 : 0);
   if (wide !== room) chart.setOffsetRightDistance(room = wide);
   for (const [id, def] of Object.entries(INDS)) {
     const want = state[id], iid = 'i_' + id, paneId = def.main ? PANE : 'p_' + id;
