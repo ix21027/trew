@@ -35,6 +35,7 @@ const EN = {
   'Вертикальна лінія': 'Vertical line', 'Паралельний канал': 'Parallel channel', 'Корекція Фібоначчі': 'Fib retracement', 'Фібоначчі −1…1': 'Fib −1 to 1', 'Розширення Фібоначчі': 'Fib extension', 'Прямокутник': 'Rectangle', 'Коло': 'Ellipse',
   'Трикутник': 'Triangle', 'Стрілка': 'Arrow', 'Пензель': 'Brush', 'Текст': 'Text',
   'Вила Ендрюса': 'Pitchfork', 'Коробка Ганна': 'Gann box', 'Обсяг за ціною (POC)': 'Fixed range volume profile', 'VWAP від точки': 'Anchored VWAP', 'Довга позиція': 'Long position', 'Коротка позиція': 'Short position', 'Вимір ціни й часу': 'Price and date range',
+  'Вид фіби': 'Fib type', 'Крок': 'Step', 'Крок рівнів': 'Level step', 'Без кроку': 'No step', 'За межами 0…1': 'Outside 0 to 1',
   'Рівні': 'Levels', 'Набори рівнів': 'Level sets', 'Основні': 'Main', 'Торгові': 'Trading', 'Класичні': 'Classic', 'Золотий переріз': 'Golden ratio', 'Частки': 'Fractions', 'Круглі': 'Round', 'Крок 0.025': 'Step 0.025', 'Кастомні': 'Custom', 'Кілька наборів разом': 'Combine sets', 'Розширення до −1': 'Extensions to −1', 'Один колір': 'One color', 'Рівні ціни': 'Price levels', 'Рівні часу': 'Time levels', 'Кути': 'Angles', 'Рядків': 'Rows', 'Продовжити POC праворуч': 'Extend POC right', 'Межі зони вартості': 'Value area lines',
   'Напис': 'Label', 'Підпис': 'Label', 'Щодо лінії': 'Relative to the line', 'Ліворуч': 'Left', 'По центру': 'Center', 'Праворуч': 'Right', 'Над': 'Above', 'На лінії': 'On it', 'Під': 'Below', 'Унизу': 'Bottom', 'Посередині': 'Middle', 'Угорі': 'Top',
   '{0}: у вибране': '{0}: favorite', 'Познач інструменти зірочкою в меню малювання': 'Star tools in the drawing menu to pick them here',
@@ -47,6 +48,11 @@ const EN = {
   'Індикатори': 'Indicators', 'Параметри через кому': 'Values separated by commas', '{0}: параметри': '{0}: values', 'До {0} цілих чисел через кому': 'Up to {0} whole numbers separated by commas', 'Потрібно чисел: {0}': 'Numbers needed: {0}',
   'Об’єм': 'Volume', 'Ковзна середня (MA)': 'Moving average (MA)', 'Експоненційна середня (EMA)': 'Exponential average (EMA)', 'Смуги Боллінджера': 'Bollinger Bands', 'Автофібоначчі': 'Auto Fibonacci', 'чинні сітки й збіги таймфреймів': 'active grids and timeframe confluence', 'немає чинних сіток': 'no active grids', 'Трендові лінії': 'Trend lines', 'лінії, до яких ціна ще може дійти': 'lines the price can still reach', 'немає ліній': 'no lines', 'немає збігів': 'no confluence', 'немає даних': 'no data', 'Стохастик': 'Stochastic',
   'В': 'O', 'Мкс': 'H', 'Мін': 'L', 'З': 'C',
+  // чверті імпульсу
+  'Чверті імпульсу': 'Impulse quarters', 'де може скінчитись відскок': 'where a bounce may end', 'Чверті': 'Quarters', 'мало історії': 'too little history', 'збіг': 'confluence', 'злам: закриття дня': 'invalid on a daily close', 'пробито {0}': 'broken {0}',
+  'Квадрати на графіку — кінці руху, їх можна перетягнути. Торкнись рядка, щоб побачити рух цілим.': 'The squares on the chart are the ends of the move: drag them. Tap the row to see the whole move.',
+  'Квадрати на графіку — кінці руху, їх можна перетягнути. Клацни рядок, щоб побачити рух цілим.': 'The squares on the chart are the ends of the move: drag them. Click the row to see the whole move.',
+  'Замало денних свічок, щоб знайти великий рух.': 'Not enough daily candles to find a big move.', 'Це карта рівнів, а не сигнал.': 'This is a map of levels, not a signal.',
   // віконце трендових і автофібоначчі
   'Згорнути': 'Collapse', 'Розгорнути': 'Expand', 'Менше': 'Less', 'Більше': 'More', 'Ріст': 'Up', 'Спад': 'Down', 'Напрям': 'Direction', 'Тип': 'Type', 'Скорочений': 'Short', 'Повний': 'Full',
   'Таймфрейми': 'Intervals', 'Останніх сіток': 'Latest grids', 'Показати': 'Show', 'Жодного': 'None', 'Сітки': 'Grids', 'Збіги': 'Confluence', 'Збіг': 'Confluence', 'Разом': 'Both', 'Збіги таймфреймів': 'Timeframe confluence', 'Щонайменше': 'At least', 'Допуск': 'Tolerance',

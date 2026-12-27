@@ -267,10 +267,7 @@ export function floating(host, label, head, body, { place, onplace, onClose } = 
     el.style.left = `${Math.max(0, Math.min(W - 4, Math.max(4, x)))}px`; el.style.top = `${Math.max(0, Math.min(H - 4, Math.max(4, y)))}px`;
   };
   const close = () => { drop(); size.disconnect(); el.remove(); onClose?.(); };
-  const fold = btn('down', tr('Згорнути'), () => {
-    const name = el.classList.toggle('fold') ? tr('Розгорнути') : tr('Згорнути');
-    fold.title = name; fold.setAttribute('aria-label', name); put();
-  });
+  const folded = on => { const name = el.classList.toggle('fold', on) ? tr('Розгорнути') : tr('Згорнути'); fold.title = name; fold.setAttribute('aria-label', name); put(); }, fold = btn('down', tr('Згорнути'), () => folded());
   const top = h('header', {}, head, h('span.sp'), fold, btn('close', tr('Закрити'), close));
   el.append(top, h('div.wb', {}, body));
   // тягнути можна й за кнопки заголовка: дотик стає перетягуванням після 6 px. Слухаємо вікно: швидка миша вилітає із заголовка раніше
@@ -300,6 +297,7 @@ export function floating(host, label, head, body, { place, onplace, onClose } = 
   host.append(el); put(); size.observe(host); size.observe(el);
   el.tabIndex = -1; el.focus({ preventScroll: true });
   el.shut = close;
+  el.fold = () => { at = [el.offsetLeft, el.offsetTop]; folded(true); }; // заголовок лишається там, де був
   return el;
 }
 

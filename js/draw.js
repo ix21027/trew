@@ -1,6 +1,6 @@
 // Малювання: приціл, магніт, ручки, збереження. Точки зберігаються як час + ціна.
 import { load, save } from './store.js';
-import { TOOLS, COARSE, defaults, useSets } from './tools.js';
+import { TOOLS, TWIN, COARSE, defaults, useSets } from './tools.js';
 import { h } from './ui.js';
 import { ink, drawColor, cur, ends, onColor, inverted } from './chart.js';
 import { barEnd, tfOf, fetchRange } from './data.js';
@@ -222,7 +222,7 @@ export function select(id) {
   sel = id;
   if (prev) paint(prev);
   const d = items.get(id);
-  layer.querySelectorAll('.hd').forEach(e => e.remove());
+  layer.querySelectorAll('.hd:not(.guest)').forEach(e => e.remove());
   if (d) { paint(d); addHandles(d); requestAnimationFrame(follow); }
   on.select(d ?? null);
 }
@@ -247,9 +247,17 @@ export function restyle(patch) {
   Object.assign(d.s, patch);
   const k = Object.keys(patch)[0];
   paint(d); commit(k === 'cap' || k === 'text' ? d.id + k : null);
-  const { text, tf, cap, ...keep } = d.s;
+  const { text, tf, cap, other, ...keep } = d.s;
   save('styles', { ...load('styles', {}), [d.tool]: keep }); // наступна така фігура — з тим самим виглядом
   on.select(d);
+}
+/** Фіба стає парною собі. Точки, крок і вигляд лишаються, а рівні й заливка в кожної свої: чужі чекають в other, доки її повернуть. */
+export function turnOver() {
+  const d = selected(), tool = TWIN[d?.tool]; if (!tool) return;
+  const mine = s => Object.fromEntries(['lv', 'sets', 'neg', 'fill'].filter(k => k in s).map(k => [k, s[k]])), { lv, sets, neg, fill, other, ...rest } = d.s;
+  d.s = { ...rest, ...mine({ ...styleFor(tool), ...(Array.isArray(other?.lv) && other) }), other: mine(d.s) };
+  d.tool = tool;
+  paint(d); commit(); on.select(d);
 }
 /** Де на графіку стоїть фігура: 0 — лівий край, 1 — правий. */
 export const middle = d => { const xs = d.pts.map(p => px(p).x).filter(Number.isFinite); return xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 / box().width : 0; };
@@ -276,31 +284,30 @@ const at = (d, g) => {
   const c = px(g.get(d.pts)), b = box(), only = TOOLS[d.tool].only;
   return { x: only === 'v' ? b.width * 0.6 : c.x, y: only === 't' ? b.height * 0.5 : c.y };
 };
+/** Ручка на графіку: spot() — де вона, move(точка) — куди її ведуть, end() — відпустили. */
+function grip(cls, spot, move, end = () => {}) {
+  const el = h('div.' + cls);
+  let off = null;
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    el.setPointerCapture(e.pointerId);
+    const c = spot();
+    off = { x: c.x - e.clientX, y: c.y - e.clientY };
+    el.classList.add('on');
+  });
+  el.addEventListener('pointermove', e => {
+    if (!off) return;
+    move(pick(e.clientX + off.x, e.clientY + off.y));
+  });
+  const up = () => { if (off) { off = null; el.classList.remove('on'); aim(null); end(); } };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  layer.append(el);
+  return el;
+}
 function addHandles(d) {
   if (d.lock) return;
-  for (const g of handlesOf(d)) {
-    const el = h('div.hd');
-    el.g = g;
-    let off = null;
-    el.addEventListener('pointerdown', e => {
-      e.preventDefault(); e.stopPropagation();
-      el.setPointerCapture(e.pointerId);
-      const c = at(d, g);
-      off = { x: c.x - e.clientX, y: c.y - e.clientY };
-      el.classList.add('on');
-    });
-    el.addEventListener('pointermove', e => {
-      if (!off) return;
-      const q = pick(e.clientX + off.x, e.clientY + off.y);
-      g.set(d.pts, q);
-      paint(d);
-      aim(q);
-    });
-    const end = () => { if (off) { off = null; el.classList.remove('on'); aim(null); stamp(d); commit(); } };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    layer.append(el);
-  }
+  for (const g of handlesOf(d)) grip('hd', () => at(d, g), q => { g.set(d.pts, q); paint(d); aim(q); }, () => { stamp(d); commit(); }).g = g;
 }
 let boxKey = '';
 function place() {
@@ -312,11 +319,31 @@ function follow() {
   const d = selected();
   if (!d) return;
   place();
-  for (const el of layer.querySelectorAll('.hd')) {
+  for (const el of layer.querySelectorAll('.hd:not(.guest)')) {
     const c = at(d, el.g);
     el.style.transform = `translate(${c.x}px,${c.y}px)`;
   }
   requestAnimationFrame(follow);
+}
+let guests = null;
+/** Ручки індикатора: get() — де стоять його точки, [{ i, v }], номер свічки й ціна; set(номер точки, куди) — її ведуть. null — прибрати. */
+export function hold(o) {
+  guests?.els.forEach(el => el.remove());
+  guests = o && { ...o, els: [] };
+  if (o) ride(guests);
+}
+function ride(g) {
+  if (g !== guests) return;
+  const pts = g.get(), spot = (k, { i, v } = g.get()[k]) => chart.convertToPixel({ dataIndex: i, value: v }, { paneId: PANE });
+  while (g.els.length > pts.length) g.els.pop().remove();
+  while (g.els.length < pts.length) { const k = g.els.length; g.els.push(grip('hd.guest', () => spot(k), q => g.set(k, q))); }
+  if (pts.length) place();
+  g.els.forEach((el, k) => {
+    const c = spot(k), to = `translate(${c.x}px,${c.y}px)`;
+    if (el.style.transform !== to) el.style.transform = to;
+    if (el.matches('.on')) aim({ t: chart.getDataList()[pts[k].i]?.timestamp, v: pts[k].v }); // точка стає на край тіні, а не під палець
+  });
+  requestAnimationFrame(() => ride(g));
 }
 /** Приціл на точці. Бібліотека округлює y до пікселя — уточнюємо, щоб мітка показувала саму ціну. */
 function aim(q) {

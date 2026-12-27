@@ -136,6 +136,23 @@ export function useSets(s, patch = {}) {
   return { ...next, lv: [...kept, ...added].sort((a, b) => a.v - b.v) };
 }
 
+/** Кроки рівномірної сітки звичайної фіби й фіби −1…1; 0 — без кроку: рівні ті, що вибрала людина. */
+export const STEPS = [0, 0.5, 0.25, 0.2, 0.125, 0.1, 0.05, 0.025];
+/** Звичайна фіба й фіба −1…1 стоять на тих самих двох точках, тож одна стає іншою. */
+export const TWIN = { fib: 'fib2', fib2: 'fib' };
+/** Рівень за межами 0…1: на крок він не зважає. */
+export const outer = l => l.v < 0 || l.v > 1;
+export const stepOf = s => (STEPS.includes(s.step) ? s.step : 0);
+const whole = x => Math.abs(x - Math.round(x)) < 1e-6;
+/** Через який крок підписувати рівну сітку, щоб рядки не злипались. lv — її рівні за зростанням. */
+const spaced = (lv, step) => [...STEPS].reverse().filter(x => x >= step && whole(x / step)).find(x => lv.filter(l => whole(l.v / x)).every((l, i, all) => !i || Math.abs(l.y - all[i - 1].y) >= 12)) ?? 1;
+/** Що малює фіба. З кроком — рівна сітка (even), а з власних рівнів звичайної лишаються ті, що за межами 0…1. */
+function drawn({ tool, s }) {
+  const own = s.lv.filter(l => l.on), step = stepOf(s), both = tool === 'fib2';
+  if (!step) return own;
+  return [...steps(Math.round(1 / step)).flatMap(v => (both && s.neg && v ? [-v, v] : [v])).map(v => ({ v, c: tint(v), even: true })), ...(both ? [] : own.filter(outer))];
+}
+
 const KEY = [0, 1, 0.618, 0.5, 0.382, -0.27, -0.61, 0.786, 1.618, 0.236, -0.18];
 const KEY2 = [0, 1, 0.618, 0.5, 0.382, 0.786, 0.236, 0.27, 0.86, 0.886, 0.272, 0.146, 0.705, 0.333, 0.18, 0.666, 0.086, 0.414, 0.55, 0.75, 0.118, 0.444, 0.214, 0.95, 0.055, 0.9, 0.707, 0.764, 0.854, 0.114, 0.13, 0.25, 0.125, 0.375, 0.625, 0.875, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.15, 0.35, 0.45, 0.65, 0.85, 0.05, 0.09, 0.91, 0.945, 0.309];
 
@@ -273,15 +290,16 @@ function fib(c, m, e) {
   if (xl > xr) [xl, xr] = [xr, xl];
   if (xr - xl < 40) xr = xl + 40;
   const x0 = s.left ? 0 : xl, x1 = s.right ? e.w : xr;
-  const lv = s.lv.filter(l => l.on).map(l => { const v = fibPrice(m.tool, m.pts, s, l.v); return { ...l, c: e.ink(s.one ? s.c : l.c), price: v, y: e.y(v) }; }).sort((a, b) => a.v - b.v);
+  const lv = drawn(m).map(l => { const v = fibPrice(m.tool, m.pts, s, l.v); return { ...l, c: e.ink(s.one ? s.c : l.c), price: v, y: e.y(v) }; }).sort((a, b) => a.v - b.v);
   const out = [];
   if (s.fill) for (let i = 1; i < lv.length; i++) out.push({
     type: 'rect', ignoreEvent: true, attrs: { x: x0, y: Math.min(lv[i].y, lv[i - 1].y), width: x1 - x0, height: Math.abs(lv[i].y - lv[i - 1].y) },
     styles: { style: 'fill', color: rgba(lv[i].c, 0.12), borderSize: 0 },
   });
-  // коли рівні стоять впритул, лишаємо підписи головних
-  const dense = m.tool === 'fib2', rank = l => (dense ? KEY2.indexOf(Math.abs(l.v)) : KEY.indexOf(l.v)) + 1 || 99, room = (s, k) => rank(s) - rank(k) || (dense ? Math.abs(s.v) - Math.abs(k.v) : 0), shown = [];
-  for (const l of [...lv].sort(room)) if (shown.every(k => Math.abs(k.y - l.y) >= 12)) shown.push(l);
+  // коли рівні стоять впритул, лишаємо підписи головних, а на рівній сітці — через однаковий проміжок
+  const step = stepOf(s), every = step && spaced(lv.filter(l => l.even), step);
+  const dense = m.tool === 'fib2' || step && step < 0.1, rank = l => (dense ? KEY2.indexOf(Math.abs(l.v)) : KEY.indexOf(l.v)) + 1 || 99, room = (s, k) => rank(s) - rank(k) || (dense ? Math.abs(s.v) - Math.abs(k.v) : 0), shown = [];
+  for (const l of [...lv].sort(room)) if ((!l.even || whole(l.v / every)) && shown.every(k => Math.abs(k.y - l.y) >= 12)) shown.push(l);
   // густа сітка: підписи стоять однією колонкою, а всередині лежать на плашках поверх усіх ліній
   const name = l => `${l.v} (${e.fmt(l.price)})`, wide = l => name(l).length * 6.2 + 6, most = dense ? Math.max(0, ...shown.map(wide)) : 0;
   const segs = [], texts = [];

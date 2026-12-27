@@ -43,7 +43,7 @@ const tick = bars => bars.slice(-50).reduce((m, b, i, a) => Math.min(m, (i && Ma
 
 const memo = new WeakMap();
 /** Імпульси закритих свічок. Вони міняються раз на свічку, а питають про них щотику й одразу на кількох таймфреймах. */
-function done(bars, closed) {
+export function closedLegs(bars, closed) {
   const { open, high, low, close } = bars[closed - 1] ?? {}, key = [closed, open, high, low, close].join(), got = memo.get(bars);
   if (got?.key === key) return got.all;
   const shut = bars.slice(0, closed), all = legs(shut, tick(shut));
@@ -56,7 +56,7 @@ function done(bars, closed) {
  * dir — лише сітки цього напряму (1 або −1), 0 — усі.
  */
 export function liveGrids(bars, closed, most, last, dir = 0) {
-  const out = [], all = done(bars, closed);
+  const out = [], all = closedLegs(bars, closed);
   let hi = -Infinity, lo = Infinity, i = bars.length - 1;
   for (let k = all.length - 1; k >= 0 && out.length < most; k--) {
     const g = all[k], end = g.to + (g.from - g.to) * last;

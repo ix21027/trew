@@ -2,7 +2,7 @@
 import { load, save, dump, parse, merge, contents, profiles, addProfile, renameProfile, removeProfile, useProfile, setFullHandler, onOther } from './store.js';
 import { tr, lang, locale } from './i18n.js';
 import { TFS, UNITS, tfOf, allTfs, customTfs, addTf, removeTf, info, altId, EX, reviveAll, validId } from './data.js';
-import { TOOLS, DASH, COARSE, rgba, useSets, setsOf } from './tools.js';
+import { TOOLS, TWIN, STEPS, DASH, COARSE, rgba, useSets, setsOf, stepOf, outer } from './tools.js';
 import { h, icon, btn, sheet, ask, toast, swipePick, segmented, toggle, choose, confirmSheet, labels, desk, COLORS, PAIR } from './ui.js';
 import * as C0 from './chart.js';
 import { MARKETS, nextOpen, offset } from './markets.js';
@@ -74,7 +74,7 @@ function use(to) {
   half = to; ({ C, D } = to);
   if (tool) D.start(tool);
   for (const k in panels) panels[k]();
-  follow(C); light();
+  follow(C, D); light();
 }
 /** Інструмент іде за мишею: малюють у тій половині, над якою приціл. */
 const enter = to => { if (D.activeTool() && !D.can().draft) use(to); };
@@ -170,21 +170,32 @@ const sample = d => {
   s.innerHTML = `<path d="M4 14h20" stroke-width="2" stroke-dasharray="${DASH[d].join(' ')}"/>`;
   return s;
 };
+const KIND = { fib: '0…1', fib2: '−1…1' }, NOSTEP = tr('Без кроку');
+/** Крок рівної сітки фіби; after — що зробити після вибору. */
+const stepPick = (d, after) => STEPS.map(v => { const on = v === stepOf(d.s); return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => { D0.restyle({ step: v }); after?.(); } }, v ? String(v) : NOSTEP); });
+let stepsAt = null; // у якої фіби над панеллю відкрито вибір кроку: графік при цьому видно, на відміну від шторки
 function selBar(d) {
   const el = $('#sel');
   el.hidden = !d;
+  if (stepsAt !== d?.id) stepsAt = null;
   if (!d) return;
   const T = TOOLS[d.tool], dot = h('button.ib.dot', { type: 'button', 'aria-label': tr('Колір'), title: tr('Колір'), onclick: () => styleSheet(d) }, h('i', { style: `background:${d.s.c}` }));
   const w = h('button.ib', { type: 'button', 'aria-label': tr('Товщина'), title: tr('Товщина'), onclick: () => D0.restyle({ w: (d.s.w % 4) + 1 }) }, h('b', {}, `${d.s.w}px`));
   const st = h('button.ib', { type: 'button', 'aria-label': tr('Вигляд лінії'), title: tr('Вигляд лінії'), onclick: () => D0.restyle({ d: (d.s.d + 1) % 3 }) }, sample(d.s.d));
+  const fibs = TWIN[d.tool] ? [
+    stepsAt && h('div.steps.grid.four', { role: 'group', 'aria-label': tr('Крок рівнів') }, stepPick(d)),
+    h('button.ib.kind', { type: 'button', 'aria-label': tr('Вид фіби'), title: tr('Вид фіби'), onclick: D0.turnOver }, h('b', {}, KIND[d.tool])),
+    h('button.ib.kind' + (stepsAt ? '.on' : ''), { type: 'button', 'aria-label': tr('Крок рівнів'), title: tr('Крок рівнів'), 'aria-expanded': String(!!stepsAt), onclick: () => { stepsAt = stepsAt ? null : d.id; selBar(d); } }, h('b', {}, stepOf(d.s) ? String(stepOf(d.s)) : tr('Крок'))),
+  ] : [];
   el.replaceChildren(...[
-    (T.lv ? d.s.one : !T.fixed) && dot, !T.plain && w, d.tool !== 'text' && !T.plain && st, !T.plain && btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
+    ...fibs, (T.lv ? d.s.one : !T.fixed) && dot, !T.plain && w, d.tool !== 'text' && !T.plain && st, !T.plain && btn('gear', tr('{0}: налаштування', T.name), () => styleSheet(d)),
     btn('copy', tr('Копія'), D0.clone), btn(d.lock ? 'lock' : 'unlock', d.lock ? tr('Відкріпити') : tr('Закріпити'), D0.toggleLock, d.lock ? '.on' : ''), btn('trash', tr('Видалити'), () => D0.remove()),
   ].filter(Boolean));
 }
 
-/** Редактор рівнів: галочка, значення, знак. */
+/** Редактор рівнів: галочка, значення, знак. З кроком — лише ті, що за межами 0…1. */
 const levels = (d, key) => h('div.lv', {}, d.s[key].map((l, i) => {
+  if (stepOf(d.s) && (d.tool === 'fib2' || !outer(l))) return null;
   const now = () => d.s[key][i], upd = patch => D0.restyle({ [key]: d.s[key].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const c = h('input', { type: 'checkbox', 'aria-label': tr('Рівень {0}', l.v) }), v = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': tr('Значення рівня') });
   const MINUS = /^\s*[-−–—]\s*/;
@@ -225,11 +236,22 @@ function setPick(d, after) {
     return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => use({ sets: !many ? [k] : !on ? [...rest, k] : rest.length ? rest : all }) }, name);
   }));
   paint();
-  return [h('h3', {}, tr('Набори рівнів')), box, toggle(tr('Кілька наборів разом'), many, v => { many = v; }), toggle(tr('Розширення до −1'), d.s.neg, neg => use({ neg }))];
+  return [...(stepOf(d.s) ? [] : [h('h3', {}, tr('Набори рівнів')), box, toggle(tr('Кілька наборів разом'), many, v => { many = v; })]), toggle(tr('Розширення до −1'), d.s.neg, neg => use({ neg }))]; // з кроком набори чекають
 }
 
 function styleSheet(d) {
-  const T = TOOLS[d.tool], box = h('div.form'), edit = h('div');
+  const box = h('div.form'), name = h('b');
+  const fill = () => { name.textContent = TOOLS[d.tool].name; box.replaceChildren(); styleRows(d, box, fill); };
+  fill();
+  const r = $('#host').getBoundingClientRect(), out = PAIR && frameElement.getBoundingClientRect(); // на десктопі меню стає з того боку, де фігури нема
+  (PAIR ?? { sheet }).sheet(name, box, { at: [(out?.left ?? 0) + (D0.middle(d) > 0.5 ? r.left + 8 : r.right - 408), (out?.top ?? 0) + r.top + 8] });
+}
+/** Рядки шторки. again — скласти їх заново: від виду й кроку фіби залежить усе нижче. */
+function styleRows(d, box, again) {
+  const T = TOOLS[d.tool], edit = h('div');
+  if (TWIN[d.tool]) box.append(
+    h('div.fl', {}, h('span', {}, tr('Вид фіби')), segmented(Object.entries(KIND), d.tool, k => { if (k !== d.tool) { D0.turnOver(); again(); } }, tr('Вид фіби'))),
+    h('h3', {}, tr('Крок рівнів')), h('div.grid.four', { role: 'group', 'aria-label': tr('Крок рівнів') }, stepPick(d, again)));
   if (T.sets) box.append(...setPick(d, () => paintLv()));
   const swatches = h('div.sw', { role: 'group', 'aria-label': tr('Колір') });
   const paintSw = () => swatches.replaceChildren(...COLORS.map(c => h('button' + (c === d.s.c ? '.on' : ''), { type: 'button', style: `--c:${c}`, 'aria-label': c, onclick: () => { D0.restyle({ c }); paintSw(); if (T.one) paintLv(); } })));
@@ -258,10 +280,8 @@ function styleSheet(d) {
   if (T.rows) box.append(h('div.fl', {}, h('span', {}, tr('Рядків')), segmented(T.rows.map(n => [n, String(n)]), d.s.rows, rows => D0.restyle({ rows }), tr('Рядків'))));
   for (const [k, name] of T.opts ?? []) box.append(toggle(name, !!d.s[k], v => D0.restyle({ [k]: v })));
   const sets = Object.entries(T.lv ?? {});
-  const paintLv = () => edit.replaceChildren(...sets.flatMap(([k, name]) => [...(sets.length > 1 ? [h('h3', {}, name)] : []), levels(d, k)]));
+  const paintLv = () => edit.replaceChildren(...sets.flatMap(([k, name]) => [...(sets.length > 1 ? [h('h3', {}, name)] : stepOf(d.s) && !T.sets ? [h('h3', {}, tr('За межами 0…1'))] : []), levels(d, k)]));
   paintLv(); box.append(edit);
-  const r = $('#host').getBoundingClientRect(), out = PAIR && frameElement.getBoundingClientRect(); // на десктопі меню стає з того боку, де фігури нема
-  (PAIR ?? { sheet }).sheet(T.name, box, { at: [(out?.left ?? 0) + (D0.middle(d) > 0.5 ? r.left + 8 : r.right - 408), (out?.top ?? 0) + r.top + 8] });
 }
 
 /** Інструмент кнопки ліворуч від олівця: дотик малює ним, свайп по кнопці вибирає серед вибраних. */

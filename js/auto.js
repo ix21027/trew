@@ -1,4 +1,4 @@
-// Автофібоначчі, трендові, хвилі, зони й фігури: типи рівнів, типові налаштування і перевірка того, що лежить у сховищі.
+// Автофібоначчі, чверті, трендові, хвилі, зони й фігури: типи рівнів, типові налаштування і перевірка того, що лежить у сховищі.
 import { tr } from './i18n.js';
 import { TOOLS, useSets } from './tools.js';
 import { tfOf } from './data.js';
@@ -25,6 +25,12 @@ export const MEET_TFS = ['15m', '1h', '4h', '1D', '1W', '1M'];
 const PAINTS = ['#2962ff', '#ff9800', '#4caf50', '#e91e63', '#00bcd4', '#9c27b0', '#f23645', '#ffeb3b', '#089981', '#673ab7', '#80cbc4', '#787b86'];
 
 const WAVES = ['#2962ff', '#ff9800', '#9c27b0']; // кольори ступенів, від старшого
+const PLACED = 60; // на скількох символах пам’ятаємо кінці імпульсу, поставлені рукою
+/** Кінці імпульсу на символах: { a, b?, fix? }, точка — { t, v }. Найдавніші — перші. */
+function ends(raw) {
+  const point = p => (Number.isFinite(p?.t) && p.v > 0 && Number.isFinite(p.v) ? { t: p.t, v: p.v } : null);
+  return Object.fromEntries(Object.entries(obj(raw)).map(([id, x]) => [id, point(x?.a), point(x?.b), x?.fix === true]).filter(([, a]) => a).slice(-PLACED).map(([id, a, b, fix]) => [id, { a, ...(b && { b }), ...(fix && { fix }) }]));
+}
 const ZONES = ['4h', '1D']; // старші зони, від яких ставлять ордер
 export const FIGURE_TFS = ['5m', '15m', '30m', '1h', '4h', '12h', '1D', '1W']; // де шукаємо фігури для списку
 export const FIGURES = {
@@ -54,7 +60,7 @@ export const repaint = (cs, k, c) => cs.map((x, i) => (i === k ? c : x === c ? c
 
 /** Налаштування зі сховища або чужого файлу: чого бракує чи що зіпсовано — типове. */
 export function tuned(raw) {
-  const f = obj(obj(raw).fib), t = obj(obj(raw).trend), w = obj(obj(raw).wave), z = obj(obj(raw).zone), p = obj(obj(raw).figure), type = one(f.type, TYPES.map(([k]) => k), 'short'), tfs = Array.isArray(f.tfs) ? MEET_TFS.filter(x => f.tfs.includes(x)) : [], at = Array.isArray(p.tfs) ? FIGURE_TFS.filter(x => p.tfs.includes(x)) : [];
+  const f = obj(obj(raw).fib), t = obj(obj(raw).trend), w = obj(obj(raw).wave), z = obj(obj(raw).zone), p = obj(obj(raw).figure), q = obj(obj(raw).quart), type = one(f.type, TYPES.map(([k]) => k), 'short'), tfs = Array.isArray(f.tfs) ? MEET_TFS.filter(x => f.tfs.includes(x)) : [], at = Array.isArray(p.tfs) ? FIGURE_TFS.filter(x => p.tfs.includes(x)) : [];
   const known = x => typeof x === 'string' && tfOf(x).id === x, from = (v, def) => (Array.isArray(v) ? [...new Set(v)].filter(known).sort((a, b) => tfOf(a).ms - tfOf(b).ms) : def);
   return {
     fib: {
@@ -66,6 +72,7 @@ export function tuned(raw) {
       level: one(t.level, ['M', 'D', 'both'], 'M'), dir: one(t.dir, [0, 1, -1], 0), n: int(t.n, 1, 9, 3), old: yes(t.old, true), back: one(t.back, BACK, 0),
       up: hex(t.up, '#089981'), dn: hex(t.dn, '#f23645'), w: int(t.w, 1, 3, 1), tag: yes(t.tag, true),
     },
+    quart: { goal: yes(q.goal, true), tag: yes(q.tag, true), c: hex(q.c, '#5c6bc0'), g: hex(q.g, '#ab47bc'), own: ends(q.own) },
     wave: { src: known(w.src) ? w.src : '', off: Array.isArray(w.off) ? ['0', '1', '2'].filter(x => w.off.includes(x)) : [], line: yes(w.line, true), aim: yes(w.aim, true), next: yes(w.next, false), cs: paints(w, WAVES) },
     zone: { src: from(z.src, ZONES), n: int(z.n, 1, 9, 2), old: yes(z.old, false), up: hex(z.up, '#089981'), dn: hex(z.dn, '#f23645') },
     figure: { tfs: at.length ? at : ['15m', '1h', '4h', '1D', '1W'], n: int(p.n, 1, 9, 3), only: typeof p.only === 'string' ? p.only.slice(0, 80) : '', tag: yes(p.tag, true), up: hex(p.up, '#089981'), dn: hex(p.dn, '#f23645'), mid: hex(p.mid, '#2962ff') },
