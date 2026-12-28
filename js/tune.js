@@ -160,17 +160,19 @@ export function openTune(tab, { ind, apply, who = () => '', place, onplace }) {
     ];
   };
   const figure = () => {
-    const o = opt().figure, put = patch => set('figure', patch), box = h('div.figs');
-    live.push({ box, get: figureList, put: figureRows });
+    const o = opt().figure, put = patch => set('figure', patch), box = h('div.figs'), ranges = h('div.rngs');
+    live.push({ box: ranges, get: rangeList, put: rangeRows }, { box, get: figureList, put: figureRows });
     return [
       power('FIGURE', tr('Технічні фігури')),
       h('h3', {}, tr('Де шукати')), h('div.lvs', { role: 'group', 'aria-label': tr('Де шукати') }, FIGURE_TFS.map(id => h('button', { type: 'button', 'aria-pressed': String(o.tfs.includes(id)), onclick: () => {
         const next = FIGURE_TFS.filter(x => (x === id) !== opt().figure.tfs.includes(x));
         if (next.length) { put({ tfs: next }); draw(); }
       } }, tfOf(id).label))),
-      box,
+      ranges, box,
       row(tr('На графіку водночас'), stepper(COUNT, o.n, n => put({ n }), tr('На графіку водночас'))),
       toggle(tr('Рівні на шкалі'), o.tag, tag => put({ tag })),
+      toggle(tr('Діапазон Вайкофа'), o.wy, wy => put({ wy })),
+      h('p.hint', {}, tr('SC або BC — кульмінація на великому обсязі, AR — відскок, ST — тихіший тест. Фаза B: ціна між межами. C: проколола край кульмінації й вернулась, а до другої межі ще не дійшла. D: закрилась за другою межею; злам тут — закриття свічки назад у діапазоні.'), ' ', tr('Це карта рівнів, а не сигнал: на денних свічках 557 монет ціна доходила до другої межі після проколу й до цілі після виходу в одному випадку з чотирьох — не частіше, ніж без діапазону.')),
       ...paint(tr('Кольори'), [['up', tr('Ріст')], ['dn', tr('Спад')], ['mid', tr('В обидва боки')]], k => opt().figure[k], (k, c) => { put({ [k]: c }); refresh(); }),
     ];
   };
@@ -185,18 +187,32 @@ export function openTune(tab, { ind, apply, who = () => '', place, onplace }) {
         text: [f.broke ? tr('пробита {0}', since(f.broke)) : tr('складається'), ...words.map(w => `${w} ${all.filter(l => l[0] === w).map(l => C.levelPrice(l[1])).join(' / ')}`)].join(' · ') };
     }), ...(wait ? [{ wait }] : figs.length ? [] : [{ none: true }])];
   };
+  /** Дотик показує саму фігуру чи діапазон на їхньому таймфреймі, ще один — знову всі. */
+  const pick = async (box, x) => {
+    if (!x.key.startsWith(C.cur.id + '|')) return refresh(); // символ щойно змінили, а список ще попередній
+    set('figure', { only: x.on ? '' : x.key }); refresh();
+    if (x.on) return;
+    if (C.cur.tf.id !== x.f.tf) await C.show(C.cur.id, x.f.tf);
+    if (C.cur.tf.id === x.f.tf) C.lookAt(x.f, box.closest('.win')?.getBoundingClientRect().right);
+  };
+  /** Діапазони Вайкофа, від старшого таймфрейму: рівні й скільки до них від ціни зараз. */
+  const rangeList = () => {
+    const o = opt().figure;
+    if (!ind.FIGURE || !o.wy) return [];
+    const { ranges, wait } = C.figuresOn(o.tfs), { price } = C.autoNow('FIGURE');
+    if (!ranges.length) return wait ? [] : [{ none: true }];
+    return ranges.map(f => ({ key: f.key, f: { t: f.t, tf: f.tf.id }, c: o.mid, name: `${f.tf.label} ${C.rangeName(f)}`, on: f.key === o.only, text: C.rangeLevels(f).map(([w, v]) => `${w} ${C.levelPrice(v)} ${pct(v, price)}`).join(' · ') }));
+  };
+  const rangeRows = (box, items) => {
+    const same = JSON.stringify(items.map(x => ({ ...x, text: '' }))); // відсотки йдуть за ціною: міняємо лише їх, щоб рядок не зник під пальцем
+    if (box.dataset.now === same) return box.querySelectorAll('small').forEach((e, i) => { e.textContent = items[i].text; });
+    box.dataset.now = same;
+    box.replaceChildren(...items.map(x => (x.key ? h('button', { type: 'button', 'aria-pressed': String(x.on), onclick: () => pick(box, x) }, h('i', { style: `background:${x.c}` }), h('b', {}, x.name), h('small', {}, x.text)) : h('p', {}, tr('Діапазону Вайкофа зараз нема')))));
+  };
   const figureRows = (box, items) => {
     const all = items.filter(x => x.key);
-    /** Дотик показує саму фігуру на її таймфреймі, ще один — знову всі. */
-    const pick = async x => {
-      if (!x.key.startsWith(C.cur.id + '|')) return refresh(); // символ щойно змінили, а список ще попередній
-      set('figure', { only: x.on ? '' : x.key }); refresh();
-      if (x.on) return;
-      if (C.cur.tf.id !== x.f.tf) await C.show(C.cur.id, x.f.tf);
-      if (C.cur.tf.id === x.f.tf) C.lookAt(x.f, box.closest('.win')?.getBoundingClientRect().right);
-    };
     box.replaceChildren(...(all.length ? [h('h3', {}, all.some(x => x.on) ? COARSE ? tr('Торкнись ще раз, щоб показати всі') : tr('Клацни ще раз, щоб показати всі') : COARSE ? tr('Торкнись рядка, щоб побачити фігуру на її таймфреймі') : tr('Клацни рядок, щоб побачити фігуру на її таймфреймі'), h('span', {}, tr('Оцінка')))] : []),
-      ...items.map(x => (x.key ? h('button', { type: 'button', 'aria-pressed': String(x.on), onclick: () => pick(x) }, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.tf} ${x.name}`), h('output', {}, String(x.score)), h('small', {}, x.text)) : h('p', {}, x.wait ? tr('Шукаю…') : tr('Зараз чинних фігур нема')))),
+      ...items.map(x => (x.key ? h('button', { type: 'button', 'aria-pressed': String(x.on), onclick: () => pick(box, x) }, h('i', { style: `background:${x.c}` }), h('b', {}, `${x.tf} ${x.name}`), h('output', {}, String(x.score)), h('small', {}, x.text)) : h('p', {}, x.wait ? tr('Шукаю…') : tr('Зараз чинних фігур нема')))),
       ...(all.length ? [h('p', {}, tr('Оцінка — чіткість форми серед таких самих фігур, від 0 до 100. Це не ймовірність.'))] : []));
   };
   const waveList = () => {

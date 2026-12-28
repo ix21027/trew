@@ -75,7 +75,7 @@ export function tuned(raw) {
     echo: { tag: yes(q.tag, true), c: hex(q.c, '#5c6bc0'), g: hex(q.g, '#ab47bc'), own: ends(q.own) },
     wave: { src: known(w.src) ? w.src : '', off: Array.isArray(w.off) ? ['0', '1', '2'].filter(x => w.off.includes(x)) : [], line: yes(w.line, true), aim: yes(w.aim, true), next: yes(w.next, false), cs: paints(w, WAVES) },
     zone: { src: from(z.src, ZONES), n: int(z.n, 1, 9, 2), old: yes(z.old, false), up: hex(z.up, '#089981'), dn: hex(z.dn, '#f23645') },
-    figure: { tfs: at.length ? at : ['15m', '1h', '4h', '1D', '1W'], n: int(p.n, 1, 9, 3), only: typeof p.only === 'string' ? p.only.slice(0, 80) : '', tag: yes(p.tag, true), up: hex(p.up, '#089981'), dn: hex(p.dn, '#f23645'), mid: hex(p.mid, '#2962ff') },
+    figure: { tfs: at.length ? at : ['15m', '1h', '4h', '1D', '1W'], n: int(p.n, 1, 9, 3), only: typeof p.only === 'string' ? p.only.slice(0, 80) : '', tag: yes(p.tag, true), wy: yes(p.wy, true), up: hex(p.up, '#089981'), dn: hex(p.dn, '#f23645'), mid: hex(p.mid, '#2962ff') },
   };
 }
 /** Скільки останніх сіток показати. */

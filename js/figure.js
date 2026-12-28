@@ -9,7 +9,7 @@ const FLAT = 0.15; // лінія горизонтальна, коли за вс�
 const REST = [5, 24], POLE = 12; // прапор: скільки свічок триває пауза й найдовше древко
 
 /** Звичайний розмах свічки разом із розривом перед нею — медіана: один сплеск не робить широкими всі допуски. */
-function usual(bars, n) {
+export function usual(bars, n) {
   const all = new Float64Array(n), out = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const k = bars[i], c = i ? bars[i - 1].close : k.open;
@@ -20,7 +20,7 @@ function usual(bars, n) {
   return out;
 }
 /** Ціни з боку d: x — край у цей бік, v — протилежний, c — закриття. Для d = −1 усе дзеркальне, тож низ стає верхом і правила написано один раз. */
-function mirror(bars, n, d) {
+export function mirror(bars, n, d) {
   const x = new Float64Array(n), v = new Float64Array(n), c = new Float64Array(n);
   for (let i = 0; i < n; i++) { const k = bars[i]; x[i] = d > 0 ? k.high : -k.low; v[i] = d > 0 ? k.low : -k.high; c[i] = d * k.close; }
   return { x, v, c };

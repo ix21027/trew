@@ -89,9 +89,9 @@ b.ttl { line-height: 44px; }
 .fibs { max-height: 186px; overflow-y: auto; } .fibs > div { display: flex; gap: 0; padding: 0 4px 0 0; }
 .fibs button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: 8px; min-height: 38px; padding: 0 4px 0 12px; text-align: left; }
 .fibs .ib { width: 42px; height: 38px; color: var(--muted); } .fibs .ib .i { width: 22px; height: 22px; } .fibs .off button:first-child { opacity: .45; }
-.figs h3 { display: flex; justify-content: space-between; gap: 8px; } .figs h3 span { flex: none; } .figs p { margin: 6px 12px; color: var(--muted); font-size: 12px; }
-.figs button { display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: 0 8px; width: 100%; min-height: 44px; padding: 3px 12px; text-align: left; } .figs i { height: 30px; grid-row: span 2; } .figs b { font-size: 13px; } .figs output { font-size: 13px; font-weight: 600; }
-.figs small { grid-column: 2 / -1; text-align: left; } .figs [aria-pressed=true] { background: var(--on); }
+.figs h3 { display: flex; justify-content: space-between; gap: 8px; } .figs h3 span { flex: none; } .figs p, .rngs p { margin: 6px 12px; color: var(--muted); font-size: 12px; }
+.figs button, .rngs button { display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: 0 8px; width: 100%; min-height: 44px; padding: 3px 12px; text-align: left; } .figs i, .rngs i { height: 30px; grid-row: span 2; } .figs b, .rngs b { font-size: 13px; } .figs output { font-size: 13px; font-weight: 600; }
+.figs small, .rngs small { grid-column: 2 / -1; text-align: left; } .figs [aria-pressed=true], .rngs [aria-pressed=true] { background: var(--on); }
 #err { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg); }
 #err p { margin: 0; } #err div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 #err button:not(.main) { padding: 0 16px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
